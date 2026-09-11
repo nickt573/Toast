@@ -149,8 +149,8 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
 .hp-plan-card.is-done:hover { --t-stripe: var(--t-stripe-hi); }
 .hp-plan-check {
   position: relative;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--t-green);
   flex-shrink: 0;
@@ -176,7 +176,7 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
 .hp-plan-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 .hp-plan-name {
@@ -426,7 +426,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 .hp-deck-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 12px var(--t-stripe-gutter) 12px 16px;
   --t-stripe: var(--t-blue-stripe);
   --t-stripe-hi: var(--t-blue-lt);
