@@ -2,7 +2,7 @@ use crate::crud::create::{create_card_imported, create_deck};
 use crate::crud::models::*;
 use rusqlite::{Connection, Result};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const FIELD_SEP: char = '\x1f';
@@ -136,6 +136,14 @@ fn copy_media_file(src: &Path, filename: &str, app_dir: &Path) -> Option<String>
     }
 }
 
+/// Distinct media filenames a deck referenced but did not bundle, so import can tell the
+/// user rather than leave broken tags on the card
+#[derive(Default)]
+struct MissingMedia {
+    audio: HashSet<String>,
+    images: HashSet<String>,
+}
+
 /// Rewrite src values in place and turn Anki sound tags into audio tags, copying files on
 /// first reference, and every branch must advance the cursor or it loops forever
 fn rewrite_media(
@@ -143,6 +151,7 @@ fn rewrite_media(
     sources: &HashMap<String, PathBuf>,
     app_dir: &Path,
     copies: &mut HashMap<String, String>,
+    missing: &mut MissingMedia,
 ) -> String {
     let mut result = html.to_string();
     let mut pos = 0;
@@ -191,8 +200,33 @@ fn rewrite_media(
                             result.replace_range(from..to, &dest);
                             pos = from + dest.len();
                         }
+                    } else if is_sound {
+                        // The file was not bundled, so drop the tag rather than leave raw text
+                        missing.audio.insert(filename);
+                        let tag_end = start + prefix_len + end + 1;
+                        result.replace_range(start..tag_end, "");
+                        pos = start;
                     } else {
-                        pos = start + prefix_len + end + 1;
+                        // Drop the whole <img> so it can't render a broken-image box
+                        missing.images.insert(filename);
+                        let tag_open = result[..start].rfind('<');
+                        let is_img = tag_open
+                            .and_then(|o| result.get(o..o + 4))
+                            .map(|s| s.eq_ignore_ascii_case("<img"))
+                            .unwrap_or(false);
+                        let tag_close = result[start..].find('>').map(|i| start + i);
+                        match (tag_open, tag_close) {
+                            (Some(o), Some(c)) if is_img => {
+                                result.replace_range(o..c + 1, "");
+                                pos = o;
+                            }
+                            _ => {
+                                let from = start + prefix_len;
+                                let to = from + end;
+                                result.replace_range(from..to, "");
+                                pos = from;
+                            }
+                        }
                     }
                 } else {
                     pos = start + prefix_len;
@@ -208,10 +242,15 @@ fn open_anki_db(tmp_dir: &tempfile::TempDir) -> Result<Connection> {
     let p21b = tmp_dir.path().join("collection.anki21b");
     let p21 = tmp_dir.path().join("collection.anki21");
     let p2 = tmp_dir.path().join("collection.anki2");
-    let path = if p21b.exists() {
-        p21b
-    } else if p21.exists() {
+    let path = if p21.exists() {
         p21
+    } else if p2.exists() {
+        p2
+    } else if p21b.exists() {
+        // Anki's newer export compresses the collection, which SQLite cannot open
+        return Err(rusqlite::Error::InvalidParameterName(
+            "This deck uses Anki's newer format. In Anki, re-export it with \"Support older Anki versions\" checked, then try again.".to_string(),
+        ));
     } else {
         p2
     };
@@ -565,6 +604,16 @@ fn collect_fields(selected: &[String], layout: &[String], values: &[&str]) -> St
         .join("<hr/>")
 }
 
+/// Import outcome, including how many distinct media files the deck referenced but never
+/// bundled so the caller can surface it
+#[derive(serde::Serialize)]
+pub struct ImportResult {
+    pub deck_id: i64,
+    pub card_count: usize,
+    pub missing_audio: usize,
+    pub missing_images: usize,
+}
+
 pub fn import_anki_deck(
     apkg_path: &str,
     app_dir: &Path,
@@ -574,7 +623,7 @@ pub fn import_anki_deck(
     support_fields: Vec<String>,
     create_flipped: bool,
     is_searchable: bool,
-) -> Result<(i64, usize)> {
+) -> Result<ImportResult> {
     let tmp_dir = extract_zip(apkg_path)?;
     let anki_conn = open_anki_db(&tmp_dir)?;
     let sources = media_sources(&tmp_dir)?;
@@ -605,6 +654,7 @@ pub fn import_anki_deck(
     let new_deck = create_deck(deck_name, &*tx)?;
 
     let mut card_count = 0;
+    let mut missing = MissingMedia::default();
 
     for note in notes {
         let raw_fields: Vec<&str> = note.flds.split(FIELD_SEP).collect();
@@ -631,12 +681,12 @@ pub fn import_anki_deck(
         let support_html = strip_event_handlers(&strip_scripts(&support_cloze));
 
         let mut card_media: HashMap<String, String> = HashMap::new();
-        let front_clean = rewrite_media(&front_html, &sources, app_dir, &mut card_media);
-        let back_clean = rewrite_media(&back_html, &sources, app_dir, &mut card_media);
+        let front_clean = rewrite_media(&front_html, &sources, app_dir, &mut card_media, &mut missing);
+        let back_clean = rewrite_media(&back_html, &sources, app_dir, &mut card_media, &mut missing);
         let support_clean = if support_html.trim().is_empty() {
             None
         } else {
-            Some(rewrite_media(&support_html, &sources, app_dir, &mut card_media))
+            Some(rewrite_media(&support_html, &sources, app_dir, &mut card_media, &mut missing))
         };
 
         // The imported pair is always Some even when empty, since the migration treats a
@@ -663,12 +713,12 @@ pub fn import_anki_deck(
         if create_flipped {
             // A fresh media map, so the flipped copy gets its own file copies
             let mut flipped_media: HashMap<String, String> = HashMap::new();
-            let flipped_front = rewrite_media(&back_html, &sources, app_dir, &mut flipped_media);
-            let flipped_back = rewrite_media(&front_html, &sources, app_dir, &mut flipped_media);
+            let flipped_front = rewrite_media(&back_html, &sources, app_dir, &mut flipped_media, &mut missing);
+            let flipped_back = rewrite_media(&front_html, &sources, app_dir, &mut flipped_media, &mut missing);
             let flipped_support = if support_html.trim().is_empty() {
                 None
             } else {
-                Some(rewrite_media(&support_html, &sources, app_dir, &mut flipped_media))
+                Some(rewrite_media(&support_html, &sources, app_dir, &mut flipped_media, &mut missing))
             };
 
             let flipped = NewCard {
@@ -693,7 +743,12 @@ pub fn import_anki_deck(
 
     tx.commit()?;
 
-    Ok((new_deck.id, card_count))
+    Ok(ImportResult {
+        deck_id: new_deck.id,
+        card_count,
+        missing_audio: missing.audio.len(),
+        missing_images: missing.images.len(),
+    })
 }
 
 #[cfg(test)]
@@ -825,7 +880,7 @@ mod tests {
         let mut conn = Connection::open_in_memory().unwrap();
         crate::db::init_schema(&conn, app_dir).unwrap();
 
-        let (deck_id, count) = import_anki_deck(
+        let result = import_anki_deck(
             &apkg,
             app_dir,
             &mut conn,
@@ -836,13 +891,13 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(result.card_count, 3);
 
         let mut stmt = conn
             .prepare("SELECT imported_front, imported_back FROM card WHERE group_id = ?1 ORDER BY id")
             .unwrap();
         let cards: Vec<(String, String)> = stmt
-            .query_map([deck_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_map([result.deck_id], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap()
             .map(|r| r.unwrap())
             .collect();
@@ -852,5 +907,37 @@ mod tests {
         assert_eq!(cards[0], ("issai".to_string(), "一歳".to_string()));
         assert_eq!(cards[1], ("zero".to_string(), "ゼロ".to_string()));
         assert_eq!(cards[2], ("ni sai".to_string(), "二歳".to_string()));
+    }
+
+    #[test]
+    fn rewrite_media_strips_references_the_deck_never_bundled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app_dir = tmp.path();
+
+        // One file the deck actually bundled, so the happy path still turns into an audio tag
+        let src = app_dir.join("srcfile");
+        std::fs::write(&src, b"audio-bytes").unwrap();
+        let mut sources: HashMap<String, PathBuf> = HashMap::new();
+        sources.insert("have.mp3".to_string(), src);
+
+        let mut copies = HashMap::new();
+        let mut missing = MissingMedia::default();
+        let html = "a[sound:have.mp3]b[sound:gone.mp3]c<img src=\"gone.jpg\" alt=\"x\">d";
+        let out = rewrite_media(html, &sources, app_dir, &mut copies, &mut missing);
+
+        // Bundled audio becomes a playable tag
+        assert!(out.contains("<audio controls src=\"cards/audio/"));
+        // Nothing bundled is left as a raw filename or a broken-image box
+        assert!(!out.contains("[sound:"));
+        assert!(!out.contains("gone.mp3"));
+        assert!(!out.contains("<img"));
+        assert!(!out.contains("gone.jpg"));
+        // Surrounding text survives
+        assert!(out.starts_with('a') && out.contains("bcd"));
+
+        assert_eq!(missing.audio.len(), 1);
+        assert!(missing.audio.contains("gone.mp3"));
+        assert_eq!(missing.images.len(), 1);
+        assert!(missing.images.contains("gone.jpg"));
     }
 }

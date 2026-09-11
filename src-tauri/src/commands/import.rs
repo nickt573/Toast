@@ -16,7 +16,7 @@ pub fn import_anki_deck(
     create_flipped: bool,
     is_searchable: bool,
     state: tauri::State<AppState>,
-) -> Result<(i64, usize), String> {
+) -> Result<app_utils::import_anki::ImportResult, String> {
     let mut conn = state.conn.lock().unwrap();
     let app_dir = state.app_dir.clone();
     app_utils::import_anki::import_anki_deck(

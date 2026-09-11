@@ -179,7 +179,7 @@ function DeckList({ setToast, onOpenDeck }) {
     // Fields land on the card in the order listed here, not the order they were ticked
     const inListOrder = (picked) => ankiPending.fields.map((f) => f.name).filter((n) => picked.includes(n));
     try {
-      const [, count] = await loggedInvoke("import_anki_deck", {
+      const result = await loggedInvoke("import_anki_deck", {
         path: ankiPending.path,
         frontFields: inListOrder(ankiFrontFields),
         backFields: inListOrder(ankiBackFields),
@@ -195,7 +195,15 @@ function DeckList({ setToast, onOpenDeck }) {
       ]);
       setDecks(updatedDecks);
       setCardCounts(Object.fromEntries(counts));
-      setToast(`Imported ${count} cards successfully.`);
+      // This deck did not bundle every file it points to, so say so instead of leaving gaps
+      const gaps = [];
+      if (result.missing_audio) gaps.push(`${result.missing_audio} audio`);
+      if (result.missing_images) gaps.push(`${result.missing_images} image`);
+      if (gaps.length) {
+        setToast(`Imported ${result.card_count} cards. ${gaps.join(" and ")} files were missing from this deck and skipped.`, "warn");
+      } else {
+        setToast(`Imported ${result.card_count} cards successfully.`);
+      }
     } catch (e) { logError("catch", e); setToast(`Import failed: ${e}`, "error"); }
     finally { setAnkiPending(null); }
   };
