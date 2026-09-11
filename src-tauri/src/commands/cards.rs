@@ -83,13 +83,13 @@ pub fn delete_card(id: i64, state: tauri::State<AppState>) -> Result<(), String>
 }
 
 #[tauri::command]
-pub fn set_all_searchable(
+pub fn set_all_show_similar(
     group_id: i64,
-    searchable: bool,
+    show_similar: bool,
     state: tauri::State<AppState>,
 ) -> Result<(), String> {
     let conn = state.conn.lock().unwrap();
-    update::set_all_searchable(group_id, searchable, &conn).map_err(|e| e.to_string())
+    update::set_all_show_similar(group_id, show_similar, &conn).map_err(|e| e.to_string())
 }
 
 // Both return the updated card, since the new sequence is derived server-side and

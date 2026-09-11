@@ -237,7 +237,7 @@ pub fn update_card(card: Card, conn: &Connection, app_dir: &Path) -> Result<()> 
         r#"
         UPDATE card SET
             group_id = ?1, front = ?2, back = ?3,
-            is_searchable = ?4, support = ?5,
+            show_similar = ?4, support = ?5,
             front_image = ?6, back_image = ?7,
             front_audio = ?8, back_audio = ?9,
             is_paused = ?10
@@ -247,7 +247,7 @@ pub fn update_card(card: Card, conn: &Connection, app_dir: &Path) -> Result<()> 
             card.group_id,
             card.front,
             card.back,
-            card.is_searchable,
+            card.show_similar,
             card.support,
             new_front_image,
             new_back_image,
@@ -304,10 +304,10 @@ pub fn swap_card(card_id: i64, conn: &Connection) -> Result<bool> {
     Ok(others(conn)? > before)
 }
 
-pub fn set_all_searchable(group_id: i64, searchable: bool, conn: &Connection) -> Result<()> {
+pub fn set_all_show_similar(group_id: i64, show_similar: bool, conn: &Connection) -> Result<()> {
     conn.execute(
-        "UPDATE card SET is_searchable = ?1 WHERE group_id = ?2",
-        rusqlite::params![searchable, group_id],
+        "UPDATE card SET show_similar = ?1 WHERE group_id = ?2",
+        rusqlite::params![show_similar, group_id],
     )?;
     Ok(())
 }
@@ -1113,7 +1113,7 @@ mod tests {
             back_image: None,
             front_audio: None,
             back_audio: None,
-            is_searchable: true,
+            show_similar: true,
             is_uploaded: true,
             is_due: false,
             is_overdue: None,

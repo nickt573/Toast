@@ -7,8 +7,8 @@ pub struct SimilarResult {
     back: Vec<Card>,
 }
 
-/// Similar cards are any searchable card in the same deck whose front matches a front token
-/// or whose back matches a back token, partitioned front-matching first
+/// Show similar gates the studied card's own panel, and any other card in the same deck whose
+/// front matches a front token or whose back matches a back token is a candidate, front-matching first
 #[tauri::command]
 pub fn get_similar_cards(
     item_id: i64,
@@ -16,15 +16,16 @@ pub fn get_similar_cards(
 ) -> Result<SimilarResult, String> {
     let conn = state.conn.lock().unwrap();
 
-    let (front, back, imported_front, imported_back, group_id): (
+    let (front, back, imported_front, imported_back, group_id, show_similar): (
         String,
         String,
         Option<String>,
         Option<String>,
         i64,
+        bool,
     ) = conn
         .query_row(
-            "SELECT front, back, imported_front, imported_back, group_id FROM card WHERE id = ?1",
+            "SELECT front, back, imported_front, imported_back, group_id, show_similar FROM card WHERE id = ?1",
             [item_id],
             |row| {
                 Ok((
@@ -33,6 +34,7 @@ pub fn get_similar_cards(
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             },
         )
@@ -41,7 +43,8 @@ pub fn get_similar_cards(
     let front_tokens = side_tokens(&front, imported_front.as_deref());
     let back_tokens = side_tokens(&back, imported_back.as_deref());
 
-    if front_tokens.is_empty() && back_tokens.is_empty() {
+    // The studied card's flag decides whether its panel shows anything at all
+    if !show_similar || (front_tokens.is_empty() && back_tokens.is_empty()) {
         return Ok(SimilarResult {
             front: vec![],
             back: vec![],
@@ -52,8 +55,8 @@ pub fn get_similar_cards(
     // decoded tokens drops valid matches, so matching is done on tokenized text below
     let sql = "SELECT id, group_id, front, back, support, imported_front, imported_back, imported_support, \
          front_image, back_image, front_audio, back_audio, \
-         tier, ease, sequence, is_searchable, is_due, is_overdue, is_paused, is_uploaded, position, is_cram \
-         FROM card WHERE is_searchable = TRUE AND id != ?1 AND group_id = ?2";
+         tier, ease, sequence, show_similar, is_due, is_overdue, is_paused, is_uploaded, position, is_cram \
+         FROM card WHERE id != ?1 AND group_id = ?2";
 
     let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
     let results: Vec<Card> = stmt
@@ -74,7 +77,7 @@ pub fn get_similar_cards(
                 tier: row.get(12)?,
                 ease: row.get(13)?,
                 sequence: row.get(14)?,
-                is_searchable: row.get(15)?,
+                show_similar: row.get(15)?,
                 is_due: row.get(16)?,
                 is_overdue: row.get(17)?,
                 is_paused: row.get(18)?,

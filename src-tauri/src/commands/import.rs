@@ -14,7 +14,7 @@ pub fn import_anki_deck(
     back_fields: Vec<String>,
     support_fields: Vec<String>,
     create_flipped: bool,
-    is_searchable: bool,
+    show_similar: bool,
     state: tauri::State<AppState>,
 ) -> Result<app_utils::import_anki::ImportResult, String> {
     let mut conn = state.conn.lock().unwrap();
@@ -27,7 +27,7 @@ pub fn import_anki_deck(
         back_fields,
         support_fields,
         create_flipped,
-        is_searchable,
+        show_similar,
     )
     .map_err(|e| {
         log::error!("import_anki_deck failed: {e}");

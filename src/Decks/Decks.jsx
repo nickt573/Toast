@@ -30,7 +30,7 @@ async function pickFile(extensions) {
 }
 
 function emptyNewCard(groupId) {
-  return { group_id: groupId, front: "", back: "", is_searchable: true, is_uploaded: false, support: "", imported_front: null, imported_back: null, imported_support: null, front_image: null, back_image: null, front_audio: null, back_audio: null };
+  return { group_id: groupId, front: "", back: "", show_similar: true, is_uploaded: false, support: "", imported_front: null, imported_back: null, imported_support: null, front_image: null, back_image: null, front_audio: null, back_audio: null };
 }
 
 const parseFile = (file) => {
@@ -117,7 +117,7 @@ function DeckList({ setToast, onOpenDeck }) {
   const [ankiBackFields, setAnkiBackFields] = useState([]);
   const [ankiSupportFields, setAnkiSupportFields] = useState([]);
   const [ankiCreateFlipped, setAnkiCreateFlipped] = useState(false);
-  const [ankiMakeSearchable, setAnkiMakeSearchable] = useState(false);
+  const [ankiShowSimilar, setAnkiShowSimilar] = useState(false);
   const [merging, setMerging] = useState(false);
   const [mergeDeckA, setMergeDeckA] = useState(null);
   const [mergeDeckB, setMergeDeckB] = useState(null);
@@ -168,7 +168,7 @@ function DeckList({ setToast, onOpenDeck }) {
       setAnkiBackFields(fields.length > 1 ? [fields[1].name] : []);
       setAnkiSupportFields([]);
       setAnkiCreateFlipped(false);
-      setAnkiMakeSearchable(false);
+      setAnkiShowSimilar(false);
     } catch (e) { logError("catch", e); setToast(`Failed to read deck: ${e}`, "error"); }
   };
 
@@ -185,7 +185,7 @@ function DeckList({ setToast, onOpenDeck }) {
         backFields: inListOrder(ankiBackFields),
         supportFields: inListOrder(ankiSupportFields),
         createFlipped: ankiCreateFlipped,
-        isSearchable: ankiMakeSearchable,
+        showSimilar: ankiShowSimilar,
       });
       await loggedInvoke("cleanup_orphaned_media");
       const [updatedDecks, counts] = await Promise.all([
@@ -393,11 +393,11 @@ function DeckList({ setToast, onOpenDeck }) {
             </div>
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer", color: "var(--t-text-2)" }}>
-            <input type="checkbox" checked={ankiMakeSearchable} onChange={(e) => setAnkiMakeSearchable(e.target.checked)} />
+            <input type="checkbox" checked={ankiShowSimilar} onChange={(e) => setAnkiShowSimilar(e.target.checked)} />
             {/* The gap from text to tip matches the new card checks */}
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-              Make all searchable
-              <Tip text="Searchable cards appear in the similar cards panel shown during study sessions. Similar cards are based on any matching terms separated by commas or semicolons and ignore anything in parentheses." />
+              Show similar on all
+              <Tip text="When on, similar cards from this deck appear in the panel while you study this card. Matches use terms separated by commas or semicolons and ignore anything in parentheses." />
             </span>
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer", color: "var(--t-text-2)" }}>
@@ -505,7 +505,7 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
     back_image: c.back_image ?? null,
     front_audio: c.front_audio ?? null,
     back_audio: c.back_audio ?? null,
-    is_searchable: c.is_searchable,
+    show_similar: c.show_similar,
     is_paused: c.is_paused,
   });
 
@@ -567,8 +567,8 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
 
   useEffect(() => {
     if (!card || !form || card.id !== form.id) return;
-    setForm(f => ({ ...f, is_searchable: card.is_searchable }));
-  }, [card?.is_searchable]);
+    setForm(f => ({ ...f, show_similar: card.show_similar }));
+  }, [card?.show_similar]);
 
   useLayoutEffect(() => {
     if (!paneRef.current) return;
@@ -749,9 +749,9 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
 
       <div className="dk-field-row dk-field-checks">
         <div className="dk-new-card-check">
-          <input type="checkbox" id="ce_searchable" checked={form.is_searchable} onChange={(e) => set("is_searchable", e.target.checked)} />
-          <label htmlFor="ce_searchable">Searchable</label>
-          <Tip text="Searchable cards appear in the similar cards panel shown during study sessions. Similar cards are based on any matching terms separated by commas or semicolons and ignore anything in parentheses." />
+          <input type="checkbox" id="ce_show_similar" checked={form.show_similar} onChange={(e) => set("show_similar", e.target.checked)} />
+          <label htmlFor="ce_show_similar">Show similar</label>
+          <Tip text="When on, similar cards from this deck appear in the panel while you study this card. Matches use terms separated by commas or semicolons and ignore anything in parentheses." />
         </div>
         <div className="dk-new-card-check">
           <input type="checkbox" id="ce_paused" checked={form.is_paused} onChange={(e) => set("is_paused", e.target.checked)} />
@@ -885,9 +885,9 @@ export function NewCardForm({ setToast, groupId, onCreated, deckSelector = null,
         <div className="dk-new-card-checks">
           <div className="dk-new-card-checkrow">
             <div className="dk-new-card-check">
-              <input type="checkbox" id="nc_searchable" checked={form.is_searchable} onChange={(e) => set("is_searchable", e.target.checked)} />
-              <label htmlFor="nc_searchable">Searchable</label>
-              <Tip text="Searchable cards appear in the similar cards panel shown during study sessions. Similar cards are based on any matching terms separated by commas or semicolons and ignore anything in parentheses." />
+              <input type="checkbox" id="nc_show_similar" checked={form.show_similar} onChange={(e) => set("show_similar", e.target.checked)} />
+              <label htmlFor="nc_show_similar">Show similar</label>
+              <Tip text="When on, similar cards from this deck appear in the panel while you study this card. Matches use terms separated by commas or semicolons and ignore anything in parentheses." />
             </div>
             <div className="dk-new-card-check">
               <input type="checkbox" id="nc_priority" checked={priorityAdd} onChange={(e) => setPriorityAdd(e.target.checked)} />
@@ -1004,7 +1004,7 @@ export function CardSearchForm({ cards, onSelect, selectedId, topSlot = null }) 
 
 // Deck Actions Dropdown
 
-function DeckActions({ onPauseAll, onUnpauseAll, onAllSearchable, onAllNotSearchable, onResetRequest, planName, onGoToPlan }) {
+function DeckActions({ onPauseAll, onUnpauseAll, onAllShowSimilar, onAllHideSimilar, onResetRequest, planName, onGoToPlan }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -1027,8 +1027,8 @@ function DeckActions({ onPauseAll, onUnpauseAll, onAllSearchable, onAllNotSearch
           )}
           <button className="dk-menu-item" onClick={() => act(onPauseAll)}>Pause All</button>
           <button className="dk-menu-item" onClick={() => act(onUnpauseAll)}>Unpause All</button>
-          <button className="dk-menu-item" onClick={() => act(onAllSearchable)}>All Searchable</button>
-          <button className="dk-menu-item" onClick={() => act(onAllNotSearchable)}>All Not Searchable</button>
+          <button className="dk-menu-item" onClick={() => act(onAllShowSimilar)}>Show similar all</button>
+          <button className="dk-menu-item" onClick={() => act(onAllHideSimilar)}>Hide similar all</button>
           <button className="dk-menu-item danger" onClick={() => act(onResetRequest)}>Reset Progress...</button>
         </div>
       )}
@@ -1163,11 +1163,11 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
     } catch (e) { logError("catch", e); setToast("Failed to unpause cards.", "error"); }
   };
 
-  const setAllSearchable = async (searchable) => {
+  const setAllShowSimilar = async (showSimilar) => {
     try {
-      await loggedInvoke("set_all_searchable", { groupId: deck.id, searchable });
-      setCards((prev) => prev.map((c) => ({ ...c, is_searchable: searchable })));
-      setToast(searchable ? "All cards set to searchable." : "All cards set to not searchable.");
+      await loggedInvoke("set_all_show_similar", { groupId: deck.id, showSimilar });
+      setCards((prev) => prev.map((c) => ({ ...c, show_similar: showSimilar })));
+      setToast(showSimilar ? "All cards set to show similar." : "All cards set to hide similar.");
     } catch (e) { logError("catch", e); setToast("Failed to update cards.", "error"); }
   };
 
@@ -1311,7 +1311,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
         <div className="detail-title detail-title--deck">{deck.name}</div>
         <span className="hdr-context">{cards.length.toLocaleString()} card{cards.length !== 1 ? "s" : ""}</span>
         <DeckActions onPauseAll={pauseAll} onUnpauseAll={unpauseAll}
-          onAllSearchable={() => setAllSearchable(true)} onAllNotSearchable={() => setAllSearchable(false)}
+          onAllShowSimilar={() => setAllShowSimilar(true)} onAllHideSimilar={() => setAllShowSimilar(false)}
           onResetRequest={() => setConfirmReset(true)}
           planName={planName}
           onGoToPlan={() => onNavigateToPlan?.({ id: deck.plan_id, name: planName },

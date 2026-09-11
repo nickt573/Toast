@@ -622,7 +622,7 @@ pub fn import_anki_deck(
     back_fields: Vec<String>,
     support_fields: Vec<String>,
     create_flipped: bool,
-    is_searchable: bool,
+    show_similar: bool,
 ) -> Result<ImportResult> {
     let tmp_dir = extract_zip(apkg_path)?;
     let anki_conn = open_anki_db(&tmp_dir)?;
@@ -695,7 +695,7 @@ pub fn import_anki_deck(
             group_id: new_deck.id,
             front: String::new(),
             back: String::new(),
-            is_searchable: is_searchable,
+            show_similar: show_similar,
             is_uploaded: true,
             support: None,
             imported_front: Some(front_clean),
@@ -725,7 +725,7 @@ pub fn import_anki_deck(
                 group_id: new_deck.id,
                 front: String::new(),
                 back: String::new(),
-                is_searchable: is_searchable,
+                show_similar: show_similar,
                 is_uploaded: true,
                 support: None,
                 imported_front: Some(flipped_front),

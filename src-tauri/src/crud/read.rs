@@ -118,7 +118,7 @@ pub fn get_decks(conn: &Connection) -> Result<Vec<Group>> {
 
 // Column order is load-bearing, card_from_row indexes into it
 const CARD_COLUMNS: &str = r#"
-    id, group_id, front, back, is_searchable, support,
+    id, group_id, front, back, show_similar, support,
     imported_front, imported_back, imported_support,
     front_image, back_image, front_audio, back_audio, is_uploaded,
     tier, ease, sequence, is_due, is_overdue, is_paused, position, is_cram
@@ -130,7 +130,7 @@ fn card_from_row(row: &rusqlite::Row) -> Result<Card> {
         group_id: row.get(1)?,
         front: row.get(2)?,
         back: row.get(3)?,
-        is_searchable: row.get(4)?,
+        show_similar: row.get(4)?,
         support: row.get(5)?,
         imported_front: row.get(6)?,
         imported_back: row.get(7)?,

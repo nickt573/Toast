@@ -237,7 +237,7 @@ pub fn merge_decks(
 struct DupCardRow {
     front: String,
     back: String,
-    is_searchable: bool,
+    show_similar: bool,
     support: Option<String>,
     imported_front: Option<String>,
     imported_back: Option<String>,
@@ -286,7 +286,7 @@ pub fn duplicate_deck(
     let cards: Vec<DupCardRow> = {
         let mut stmt = tx.prepare(
             r#"
-            SELECT front, back, is_searchable, support,
+            SELECT front, back, show_similar, support,
                    imported_front, imported_back, imported_support,
                    front_image, back_image, front_audio, back_audio, is_uploaded,
                    tier, ease, sequence, is_paused, position
@@ -299,7 +299,7 @@ pub fn duplicate_deck(
             Ok(DupCardRow {
                 front: r.get(0)?,
                 back: r.get(1)?,
-                is_searchable: r.get(2)?,
+                show_similar: r.get(2)?,
                 support: r.get(3)?,
                 imported_front: r.get(4)?,
                 imported_back: r.get(5)?,
@@ -326,7 +326,7 @@ pub fn duplicate_deck(
         let mut insert = tx.prepare(
             r#"
             INSERT INTO card (
-                group_id, front, back, is_searchable, support,
+                group_id, front, back, show_similar, support,
                 imported_front, imported_back, imported_support,
                 front_image, back_image, front_audio, back_audio, is_uploaded,
                 tier, ease, sequence, is_due, is_overdue, is_paused, position
@@ -354,7 +354,7 @@ pub fn duplicate_deck(
                 new_deck_id,
                 c.front,
                 c.back,
-                c.is_searchable,
+                c.show_similar,
                 c.support,
                 imported_front,
                 imported_back,
@@ -402,7 +402,7 @@ pub fn create_card(card: NewCard, conn: &mut Connection, app_dir: &Path) -> Resu
     conn.execute(
         r#"
         INSERT INTO card (
-            group_id, front, back, is_searchable, support,
+            group_id, front, back, show_similar, support,
             imported_front, imported_back, imported_support,
             front_image, back_image, front_audio, back_audio, is_uploaded
         )
@@ -412,7 +412,7 @@ pub fn create_card(card: NewCard, conn: &mut Connection, app_dir: &Path) -> Resu
             card.group_id,
             card.front,
             card.back,
-            card.is_searchable,
+            card.show_similar,
             card.support,
             card.imported_front,
             card.imported_back,
@@ -435,7 +435,7 @@ pub fn create_card_imported(card: NewCard, conn: &Connection) -> Result<Card> {
     conn.execute(
         r#"
         INSERT INTO card (
-            group_id, front, back, is_searchable, support,
+            group_id, front, back, show_similar, support,
             imported_front, imported_back, imported_support,
             front_image, back_image, front_audio, back_audio, is_uploaded
         )
@@ -445,7 +445,7 @@ pub fn create_card_imported(card: NewCard, conn: &Connection) -> Result<Card> {
             card.group_id,
             card.front,
             card.back,
-            card.is_searchable,
+            card.show_similar,
             card.support,
             card.imported_front,
             card.imported_back,
@@ -468,7 +468,7 @@ pub fn create_card_imported(card: NewCard, conn: &Connection) -> Result<Card> {
         tier: 0,
         ease: 0.0,
         sequence: 0,
-        is_searchable: card.is_searchable,
+        show_similar: card.show_similar,
         support: card.support,
         imported_front: card.imported_front,
         imported_back: card.imported_back,

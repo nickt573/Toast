@@ -4,7 +4,8 @@ use std::path::Path;
 
 /// Written into Toast to Go packages, pull rejects a mismatch, bump on schema change
 /// v4, stat runs replaced numbered versions, old Toast would query dropped columns
-pub const SCHEMA_VERSION: u32 = 4;
+/// v5, is_searchable renamed to show_similar
+pub const SCHEMA_VERSION: u32 = 5;
 
 /// CREATE TABLE IF NOT EXISTS won't touch existing tables, old databases migrate here
 fn add_column_if_missing(
@@ -21,6 +22,26 @@ fn add_column_if_missing(
     if !exists {
         conn.execute_batch(&format!(
             "ALTER TABLE {table} ADD COLUMN {column} {definition}"
+        ))?;
+    }
+    Ok(())
+}
+
+/// Renames a column on older databases, skipped once the new name is already present
+fn rename_column_if_present(
+    conn: &Connection,
+    table: &str,
+    old_name: &str,
+    new_name: &str,
+) -> rusqlite::Result<()> {
+    let names: Vec<String> = conn
+        .prepare(&format!("PRAGMA table_info({table})"))?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .filter_map(|r| r.ok())
+        .collect();
+    if names.iter().any(|n| n == old_name) && !names.iter().any(|n| n == new_name) {
+        conn.execute_batch(&format!(
+            "ALTER TABLE {table} RENAME COLUMN {old_name} TO {new_name}"
         ))?;
     }
     Ok(())
@@ -412,6 +433,8 @@ fn migrate_schema(conn: &Connection, app_dir: &Path) -> rusqlite::Result<()> {
         "UPDATE scheduler SET last_synced_date = ?1 WHERE last_synced_date IS NULL",
         [&today],
     )?;
+    // v1.8.1 rename is_searchable to show_similar, flag now gates the studied card's own panel
+    rename_column_if_present(conn, "card", "is_searchable", "show_similar")?;
     Ok(())
 }
 
@@ -504,7 +527,7 @@ pub fn init_schema(conn: &Connection, app_dir: &Path) -> rusqlite::Result<()> {
                 ease FLOAT NOT NULL DEFAULT 0, -- (-.12 -.05 +.02 +.06)
                 sequence INTEGER NOT NULL DEFAULT 0, -- set to tier's value, decrements 1 per day, and due when <= 0
 
-                is_searchable BOOLEAN NOT NULL DEFAULT FALSE,
+                show_similar BOOLEAN NOT NULL DEFAULT FALSE,
                 is_uploaded BOOLEAN NOT NULL DEFAULT FALSE, --custom Anki
 
                 is_overdue BOOLEAN DEFAULT NULL, -- true if overdue, false if newly scheduled, null if is_due == false
@@ -1117,7 +1140,7 @@ mod tests {
                 tier INTEGER NOT NULL DEFAULT 0,
                 ease FLOAT NOT NULL DEFAULT 0,
                 sequence INTEGER NOT NULL DEFAULT 0,
-                is_searchable BOOLEAN NOT NULL DEFAULT FALSE,
+                show_similar BOOLEAN NOT NULL DEFAULT FALSE,
                 is_uploaded BOOLEAN NOT NULL DEFAULT FALSE,
                 is_overdue BOOLEAN DEFAULT NULL,
                 is_due BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1210,7 +1233,7 @@ mod tests {
                 front_image TEXT, back_image TEXT, front_audio TEXT, back_audio TEXT,
                 tier INTEGER NOT NULL DEFAULT 0, ease FLOAT NOT NULL DEFAULT 0,
                 sequence INTEGER NOT NULL DEFAULT 0,
-                is_searchable BOOLEAN NOT NULL DEFAULT FALSE,
+                show_similar BOOLEAN NOT NULL DEFAULT FALSE,
                 is_uploaded BOOLEAN NOT NULL DEFAULT FALSE,
                 is_overdue BOOLEAN DEFAULT NULL, is_due BOOLEAN NOT NULL DEFAULT FALSE,
                 is_paused BOOLEAN NOT NULL DEFAULT FALSE, position INTEGER DEFAULT NULL

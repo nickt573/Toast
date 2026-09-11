@@ -76,7 +76,7 @@ pub struct Card {
     pub front_audio: Option<String>,
     pub back_audio: Option<String>,
 
-    pub is_searchable: bool,
+    pub show_similar: bool,
     pub is_uploaded: bool,
 
     pub is_due: bool,
@@ -94,7 +94,7 @@ pub struct NewCard {
     pub front: String,
     pub back: String,
 
-    pub is_searchable: bool,
+    pub show_similar: bool,
     pub is_uploaded: bool,
 
     pub support: Option<String>,
