@@ -183,8 +183,8 @@
 .st-find-count { min-width: 40px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--t-text-3); user-select: none; }
 
 /* Bigger than a form checkbox so the row's caret is easy to miss and the box easy to hit */
-input[type="checkbox"].st-select-check { width: 20px; height: 20px; flex-shrink: 0; border-radius: 50%; }
-input[type="checkbox"].st-select-check:checked { background-size: 13px; background-color: var(--t-text-3); border-color: var(--t-text-3); }
+input[type="checkbox"].st-select-check { width: 20px; height: 20px; flex-shrink: 0; }
+input[type="checkbox"].st-select-check:checked { background-size: 13px; }
 
 /* Todo filter pills highlight in the family marigold, not the stats orange */
 .st-todos-tab .st-pill.active { background: var(--t-yellow); border-color: var(--t-yellow); color: var(--t-text); }
