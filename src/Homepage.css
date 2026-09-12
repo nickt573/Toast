@@ -140,8 +140,10 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
 /* A plan with nothing due but no study logged yet still counts as open work, so it wears
    the same caramel as a plan with cards waiting */
 .hp-plan-card.has-due { --t-stripe: var(--t-accent-stripe); --t-stripe-hi: var(--t-accent); }
-/* Nothing left due today, a green border and check matching the deck rows */
-.hp-plan-card.is-done { --t-stripe: var(--t-green-stripe); --t-stripe-hi: var(--t-green); }
+/* Nothing left due today, a green border and check matching the deck rows. The check only
+   shows in this state, so the left inset pulls in for it, keeping the check and name off the
+   far edge the bare name can afford */
+.hp-plan-card.is-done { --t-stripe: var(--t-green-stripe); --t-stripe-hi: var(--t-green); padding-left: 12px; }
 /* Hover deepens the stripes to the border colour, the same as every other bar. The state
    classes are matched here too, or their equal specificity would cancel the deepen out */
 .hp-plan-card:hover,
