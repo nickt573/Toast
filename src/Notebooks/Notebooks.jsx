@@ -683,6 +683,10 @@ function CardCreatorPanel({ setToast }) {
     const [mode, setMode] = useState("create");
     const [cards, setCards] = useState([]);
     const [selectedCardId, setSelectedCardId] = useState(null);
+    // Held here so the search survives opening a card and coming back
+    const [searchQuery, setSearchQuery] = useState("");
+    const [scopeMain, setScopeMain] = useState(true);
+    const [scopeSupport, setScopeSupport] = useState(true);
     // Dragged panel height, null means size to fit the form
     const [creatorHeight, setCreatorHeight] = useState(null);
     const [resizing, setResizing] = useState(false);
@@ -855,6 +859,13 @@ function CardCreatorPanel({ setToast }) {
                             cards={cards}
                             selectedId={selectedCardId}
                             onSelect={openCard}
+                            inPlan={!!selectedDeck?.plan_id}
+                            query={searchQuery}
+                            setQuery={setSearchQuery}
+                            scopeMain={scopeMain}
+                            setScopeMain={setScopeMain}
+                            scopeSupport={scopeSupport}
+                            setScopeSupport={setScopeSupport}
                         />
                     ))}
                 </div>

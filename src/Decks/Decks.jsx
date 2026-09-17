@@ -920,11 +920,7 @@ export function NewCardForm({ setToast, groupId, onCreated, deckSelector = null,
 
 // Card Search Form
 
-export function CardSearchForm({ cards, onSelect, selectedId, topSlot = null }) {
-  const [query, setQuery] = useState("");
-  const [scopeMain, setScopeMain] = useState(true);
-  const [scopeSupport, setScopeSupport] = useState(true);
-
+export function CardSearchForm({ cards, onSelect, selectedId, inPlan = false, query, setQuery, scopeMain, setScopeMain, scopeSupport, setScopeSupport, topSlot = null }) {
   const toggleScope = (which) => {
     if (which === "main") { if (scopeMain && !scopeSupport) return; setScopeMain(v => !v); }
     else { if (scopeSupport && !scopeMain) return; setScopeSupport(v => !v); }
@@ -977,17 +973,49 @@ export function CardSearchForm({ cards, onSelect, selectedId, topSlot = null }) 
       ) : (
         <div className="dk-card-search-box">
           <table className="dk-card-table dk-card-search-table">
-            <colgroup><col /><col /></colgroup>
+            <colgroup><col /><col /><col className="dk-col-due" /><col className="dk-col-paused" /></colgroup>
+            <thead>
+              <tr><th>Front</th><th>Back</th><th>Due</th><th>Paused</th></tr>
+            </thead>
             <tbody>
               {shown.map((card, i) => {
                 const front = [stripHtml(card.imported_front ?? ""), card.front].filter(Boolean).join(" · ");
                 const back = [stripHtml(card.imported_back ?? ""), card.back].filter(Boolean).join(" · ");
                 return (
                   <tr key={card.id}
-                    className={[i % 2 === 1 ? "dk-even" : "", card.id === selectedId ? "selected" : ""].filter(Boolean).join(" ")}
+                    className={[
+                      i % 2 === 1 ? "dk-even" : "",
+                      card.id === selectedId ? "selected" : "",
+                      card.is_due && inPlan ? (card.tier === 0 ? "is-new-due" : "is-review-due") : "",
+                    ].filter(Boolean).join(" ")}
                     onClick={() => onSelect(card.id)}>
                     <td><div className="dk-cell-clamp">{front}</div></td>
                     <td><div className="dk-cell-clamp">{back}</div></td>
+                    <td>
+                      <div className="dk-due-cell">
+                        {(card.sequence < PRIORITY_CEIL || (card.is_cram && inPlan)) && (
+                          <span className="dk-due-marks dk-due-marks--ghost" aria-hidden="true">
+                            {card.sequence < PRIORITY_CEIL && <span className="dk-priority-star">★</span>}
+                            {card.is_cram && inPlan && <span className="dk-cram-mark">↻</span>}
+                          </span>
+                        )}
+                        <span>
+                          {card.sequence > 0
+                            ? `${card.sequence}d`
+                            : card.is_due && inPlan
+                              ? <span className={card.is_overdue === true ? "dk-overdue" : undefined}
+                                  title={card.is_overdue === true ? "Carried over from an earlier day" : undefined}>Today</span>
+                              : "ASAP"}
+                        </span>
+                        {(card.sequence < PRIORITY_CEIL || (card.is_cram && inPlan)) && (
+                          <span className="dk-due-marks">
+                            {card.sequence < PRIORITY_CEIL && <span className="dk-priority-star" title="Prioritized">★</span>}
+                            {card.is_cram && inPlan && <span className="dk-cram-mark" title="Cram">↻</span>}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td>{card.is_paused ? "Yes" : "—"}</td>
                   </tr>
                 );
               })}
