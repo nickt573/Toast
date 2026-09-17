@@ -782,6 +782,45 @@ pub fn get_card_grade_log(card_id: i64, conn: &Connection) -> Result<Vec<CardGra
     .collect()
 }
 
+/// Number of most recent graduated reviews that must all be failures for a card to leech
+const LEECH_STREAK: usize = 8;
+
+/// A card is a leech when its most recent graduated reviews were an unbroken run of Nope or
+/// Rough. Only graduated grades count (old_tier != 0, always 0 to 3), any Fine or Easy breaks
+/// the run, and a reset's synthetic pass row lands here too so a reset card is never a leech.
+pub fn is_card_leech(card_id: i64, conn: &Connection) -> Result<bool> {
+    let grades: Vec<i64> = conn
+        .prepare(
+            "SELECT grade FROM card_grade_log
+             WHERE card_id = ?1 AND old_tier != 0
+             ORDER BY id DESC LIMIT ?2",
+        )?
+        .query_map(rusqlite::params![card_id, LEECH_STREAK as i64], |r| r.get(0))?
+        .filter_map(|r| r.ok())
+        .collect();
+    Ok(grades.len() == LEECH_STREAK && grades.iter().all(|g| *g < 2))
+}
+
+/// The ids of every leech card in a deck, the batch form of is_card_leech for the deck filter.
+/// A card's most recent LEECH_STREAK graduated grades must all be failures, so a full run
+/// (COUNT = the streak) whose best grade is still below Fine (MAX < 2) leeches.
+pub fn get_deck_leech_ids(deck_id: i64, conn: &Connection) -> Result<Vec<i64>> {
+    conn.prepare(&format!(
+        "SELECT card_id FROM (
+            SELECT cgl.card_id AS card_id, cgl.grade AS grade,
+                ROW_NUMBER() OVER (PARTITION BY cgl.card_id ORDER BY cgl.id DESC) AS rn
+            FROM card_grade_log cgl
+            JOIN card c ON c.id = cgl.card_id
+            WHERE c.group_id = ?1 AND cgl.old_tier != 0
+        )
+        WHERE rn <= {LEECH_STREAK}
+        GROUP BY card_id
+        HAVING COUNT(*) = {LEECH_STREAK} AND MAX(grade) < 2"
+    ))?
+    .query_map([deck_id], |row| row.get(0))?
+    .collect()
+}
+
 #[cfg(test)]
 mod cram_tests {
     use super::next_session_card;
@@ -877,5 +916,83 @@ mod cram_tests {
         update_date(&conn).unwrap();
         assert!(!is_cram(&conn, 20), "the day tick clears the cram flag");
         assert_eq!(counts(&conn).2, 0, "no cram cards after the tick");
+    }
+}
+
+#[cfg(test)]
+mod leech_tests {
+    use super::is_card_leech;
+    use crate::crud::scheduling::grade_item;
+    use crate::db::init_schema;
+    use rusqlite::Connection;
+    use std::path::PathBuf;
+
+    fn setup() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn, &PathBuf::from("/tmp/toast-leech-test")).unwrap();
+        conn.execute(r#"INSERT INTO "group" (id, name, group_type) VALUES (1, 'deck', 'deck')"#, [])
+            .unwrap();
+        conn.execute("INSERT INTO app_date (id, date) VALUES (0, '2026-09-17')", []).unwrap();
+        // A graduated card, high tier so a run of Roughs still logs old_tier != 0 the whole way
+        conn.execute(
+            "INSERT INTO card (id, group_id, front, back, tier, ease, sequence) VALUES (1, 1, 'f', 'b', 5, 0.0, 0)",
+            [],
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn eight_failures_running_is_a_leech() {
+        let mut conn = setup();
+        for _ in 0..7 {
+            grade_item(1, 1, &mut conn).unwrap();
+            assert!(!is_card_leech(1, &conn).unwrap(), "seven in a row is not yet a leech");
+        }
+        grade_item(1, 1, &mut conn).unwrap();
+        assert!(is_card_leech(1, &conn).unwrap(), "the eighth failure in a row leeches");
+    }
+
+    #[test]
+    fn nope_and_rough_both_extend_the_run() {
+        let mut conn = setup();
+        for i in 0..8 {
+            // Alternate Nope and Rough, both are failures below Fine
+            grade_item(1, if i % 2 == 0 { 0 } else { 1 }, &mut conn).unwrap();
+        }
+        assert!(is_card_leech(1, &conn).unwrap(), "a mix of Nope and Rough still leeches");
+    }
+
+    #[test]
+    fn deck_leech_ids_lists_only_the_leeches() {
+        let mut conn = setup();
+        conn.execute(
+            "INSERT INTO card (id, group_id, front, back, tier, ease, sequence) VALUES (2, 1, 'f', 'b', 5, 0.0, 0)",
+            [],
+        )
+        .unwrap();
+        // Card 1 fails eight times running, card 2 only seven
+        for _ in 0..8 {
+            grade_item(1, 1, &mut conn).unwrap();
+        }
+        for _ in 0..7 {
+            grade_item(2, 1, &mut conn).unwrap();
+        }
+        assert_eq!(
+            super::get_deck_leech_ids(1, &conn).unwrap(),
+            vec![1],
+            "only the card with eight failures in a row is listed"
+        );
+    }
+
+    #[test]
+    fn a_fine_breaks_the_run() {
+        let mut conn = setup();
+        for _ in 0..8 {
+            grade_item(1, 1, &mut conn).unwrap();
+        }
+        assert!(is_card_leech(1, &conn).unwrap());
+        grade_item(1, 2, &mut conn).unwrap();
+        assert!(!is_card_leech(1, &conn).unwrap(), "a Fine clears the streak");
     }
 }

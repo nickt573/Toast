@@ -322,13 +322,14 @@ pub fn on_pause_changed(
 
 pub fn grade_item(item_id: i64, grade: u8, conn: &mut Connection) -> Result<()> {
     // Grades 0 to 3 are graduated-card ratings, 4 and 5 are the new-card ratings
+    // New-card ratings never move ease, only graduated cards adjust it
     let (tier_delta, ease_delta): (i32, f64) = match grade {
         0 => (-2, -0.12),
         1 => (-1, -0.08),
         2 => (1, -0.08),
         3 => (1, 0.10),
-        4 => (-1, -0.03),
-        5 => (1, 0.03),
+        4 => (-1, 0.0),
+        5 => (1, 0.0),
         _ => {
             return Err(rusqlite::Error::InvalidParameterName(format!(
                 "Invalid grade: {}",
@@ -561,6 +562,30 @@ pub fn reset_deck(group_id: i64, conn: &Connection) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Soft-reset one card to a fresh tier 1 review, wiping its grade history so it is no longer a
+/// leech and its individual retention resets, while the deck's daily stats are left untouched.
+/// Tier 1 not 0 keeps it out of the new pile, so the next grade counts as a review not a new
+/// card, and sequence 1 gives it a day before it comes back rather than surfacing today.
+pub fn reset_card(card_id: i64, conn: &Connection) -> Result<Card> {
+    let (group_id, was_due): (i64, bool) = conn.query_row(
+        "SELECT group_id, is_due FROM card WHERE id = ?1",
+        [card_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    conn.execute(
+        "UPDATE card SET tier = 1, ease = 0.0, sequence = 1,
+            is_due = FALSE, is_overdue = NULL, is_cram = FALSE, is_paused = FALSE
+         WHERE id = ?1",
+        [card_id],
+    )?;
+    conn.execute("DELETE FROM card_grade_log WHERE card_id = ?1", [card_id])?;
+    // Pulling a due card out frees a slot, so an in-plan deck refills like it does on removal
+    if was_due && in_plan(group_id, conn) {
+        fill_group(group_id, conn)?;
+    }
+    crate::crud::read::get_card(card_id, conn)
 }
 
 /// Archive every stat row a deck has across all plans, offered with a reset so the ended run
@@ -1079,6 +1104,42 @@ mod decouple_tests {
         ).unwrap();
 
         assert_eq!(count_due_items(&d.id, &conn).unwrap().1, 0, "a benched deck stays frozen");
+    }
+
+    #[test]
+    fn reset_card_soft_resets_wipes_the_log_and_clears_leech() {
+        use crate::crud::read::{get_card_grade_log, is_card_leech};
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        add_card(&conn, 1, d.id, 5, 3, false);
+        add_group_to_plan(d.id, 1, sched(d.id), &mut conn).unwrap();
+        // A run of failures gives it history to wipe and would otherwise trend toward a leech
+        grade_item(1, 1, &mut conn).unwrap();
+        grade_item(1, 1, &mut conn).unwrap();
+        assert!(!get_card_grade_log(1, &conn).unwrap().is_empty());
+
+        let fresh = reset_card(1, &conn).unwrap();
+        assert_eq!((fresh.tier, fresh.ease, fresh.sequence), (1, 0.0, 1));
+        assert!(!fresh.is_due && !fresh.is_paused);
+        assert!(get_card_grade_log(1, &conn).unwrap().is_empty(), "the grade log is wiped");
+        assert!(!is_card_leech(1, &conn).unwrap(), "a reset card is never a leech");
+    }
+
+    #[test]
+    fn resetting_a_due_card_frees_its_slot() {
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        // One due card holding the only review slot, one waiting behind it
+        add_card(&conn, 1, d.id, 3, 0, true);
+        add_card(&conn, 2, d.id, 3, 0, false);
+        add_group_to_plan(d.id, 1, NewScheduler { group_id: d.id, max_new: 0, max_review: 1, can_overflow: false }, &mut conn).unwrap();
+        assert_eq!(count_due_items(&d.id, &conn).unwrap().1, 1);
+
+        reset_card(1, &conn).unwrap();
+        // The reset card steps out with sequence 1, and the waiting card takes the freed slot
+        assert_eq!(seq(&conn, 1), 1, "the reset card is no longer due");
+        let due: bool = conn.query_row("SELECT is_due FROM card WHERE id = 2", [], |r| r.get(0)).unwrap();
+        assert!(due, "the freed review slot pulls in the waiting card");
     }
 
     #[test]

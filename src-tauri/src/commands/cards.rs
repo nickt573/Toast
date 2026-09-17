@@ -191,6 +191,29 @@ pub fn get_card_grade_log(
     read::get_card_grade_log(card_id, &conn).map_err(|e| e.to_string())
 }
 
+/// Whether a card's recent graduated reviews are an unbroken run of failures, which turns the
+/// session's Swap control into Swap Leech
+#[tauri::command]
+pub fn is_card_leech(card_id: i64, state: tauri::State<AppState>) -> Result<bool, String> {
+    let conn = state.conn.lock().unwrap();
+    read::is_card_leech(card_id, &conn).map_err(|e| e.to_string())
+}
+
+/// Soft-reset one card to a fresh tier 1, clearing its grade history and returning the DB-fresh
+/// card so the editor and table update in step
+#[tauri::command]
+pub fn reset_card(card_id: i64, state: tauri::State<AppState>) -> Result<Card, String> {
+    let conn = state.conn.lock().unwrap();
+    scheduling::reset_card(card_id, &conn).map_err(|e| e.to_string())
+}
+
+/// The ids of every leech card in a deck, feeding the deck's leech filter
+#[tauri::command]
+pub fn get_deck_leech_ids(deck_id: i64, state: tauri::State<AppState>) -> Result<Vec<i64>, String> {
+    let conn = state.conn.lock().unwrap();
+    read::get_deck_leech_ids(deck_id, &conn).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn get_card_last_seen_dates(
     deck_id: i64,

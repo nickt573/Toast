@@ -591,6 +591,10 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 .hp-swap-btn:hover { background: var(--t-swap); color: var(--t-accent-fg); filter: brightness(0.92); }
 .hp-swap-btn:active { transform: translateY(1px); }
 
+/* A card failed too many times running reads as a leech, so the swap turns red */
+.hp-swap-btn--leech { background: var(--t-red); }
+.hp-swap-btn--leech:hover { background: var(--t-red-h); filter: none; }
+
 .hp-done {
   text-align: center;
   padding: 56px 0;

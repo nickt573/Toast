@@ -672,6 +672,7 @@ function StudySession({ group, onBack, setToast }) {
     const [flipped, setFlipped] = useState(false);
     const [workspace, setWorkspace] = useState("");
     const [similarItems, setSimilarItems] = useState({ front: [], back: [] });
+    const [isLeech, setIsLeech] = useState(false);
     const [newCount, setNewCount] = useState(0);
     const [reviewCount, setReviewCount] = useState(0);
     const [cramCount, setCramCount] = useState(0);
@@ -711,6 +712,7 @@ function StudySession({ group, onBack, setToast }) {
             setFlipped(false);
             setWorkspace("");
             setSimilarItems({ front: [], back: [] });
+            setIsLeech(false);
         } catch (e) { logError("catch", e); setToast("Failed to fetch next item.", "error"); }
     }
 
@@ -746,6 +748,9 @@ function StudySession({ group, onBack, setToast }) {
         try {
             const similar = await loggedInvoke("get_similar_cards", { itemId });
             setSimilarItems(similar);
+        } catch (e) { logError("catch", e); }
+        try {
+            setIsLeech(await loggedInvoke("is_card_leech", { cardId: itemId }));
         } catch (e) { logError("catch", e); }
     }
 
@@ -940,9 +945,13 @@ function StudySession({ group, onBack, setToast }) {
                 {flipped && !isCramTurn && (
                     <div className="hp-swap-row">
                         <span />
-                        <button className="hp-swap-btn" onClick={handleSwap}>Swap</button>
+                        <button className={`hp-swap-btn${isLeech ? " hp-swap-btn--leech" : ""}`} onClick={handleSwap}>
+                            {isLeech ? "Swap Leech" : "Swap"}
+                        </button>
                         <span className="hp-swap-tip">
-                            <Tip text={`Pause this card and bring in another one that's ready to go (due "ASAP"). Useful when the card is well-known and you would like a more challenging replacement. The paused card stays paused until you unpause it in the deck. If this card is overdue or there are no eligible replacements, a replacement card will not be found.`} />
+                            <Tip text={isLeech
+                                ? `This card is a leech, meaning its last eight reviews were all Nope or Rough. Rating it Fine or Easy clears this. Swapping pauses it and brings in another card that's ready to go, and it stays paused until you unpause it in the deck. It is recommended that you Swap a leech card.`
+                                : `Pause this card and bring in another one that's ready to go (due "ASAP"). Useful when the card is well-known and you would like a more challenging replacement. The paused card stays paused until you unpause it in the deck. If this card is overdue or there are no eligible replacements, a replacement card will not be found.`} />
                         </span>
                     </div>
                 )}

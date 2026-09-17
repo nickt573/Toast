@@ -229,6 +229,9 @@ button.audio-btn.sm { padding: 2px 10px; font-size: 12px; border-radius: var(--t
 button.btn-blue  { background: var(--t-blue); border-color: var(--t-blue); color: var(--t-accent-fg); }
 button.btn-blue:hover  { border-color: var(--t-blue); background: var(--t-blue); color: var(--t-accent-fg); filter: brightness(0.93); }
 
+button.btn-green { background: var(--t-green); border-color: var(--t-green); color: var(--t-accent-fg); }
+button.btn-green:hover { border-color: var(--t-green); background: var(--t-green); color: var(--t-accent-fg); filter: brightness(0.93); }
+
 /* Checkbox pills and labels, double-click shouldn't text-select them */
 label:has(input[type="checkbox"]),
 input[type="checkbox"] + label { user-select: none; }

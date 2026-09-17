@@ -476,7 +476,7 @@ function DeckList({ setToast, onOpenDeck }) {
 
 // Card Editor
 
-export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, inPlan, logVersion, onBack = null }) {
+export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, onCardReset, inPlan, logVersion, onBack = null }) {
   const [form, setForm] = useState(() => card ? {
     ...card,
     support: card.support ?? "",
@@ -488,6 +488,7 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
   const [previewing, setPreviewing] = useState(false);
   const [previewFlipped, setPreviewFlipped] = useState(false);
   const [cardLog, setCardLog] = useState([]);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const paneRef = useRef(null);
   const scrollTopRef = useRef(0);
   const prevCardIdRef = useRef(null);
@@ -528,6 +529,7 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
   };
 
   useEffect(() => {
+    setConfirmingReset(false);
     if (!card) { setForm(null); setPreviewing(false); setPreviewFlipped(false); setCardLog([]); return; }
     setForm({
       ...card,
@@ -599,6 +601,26 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
     } catch (e) { skipAutoSaveRef.current = false; logError("catch", e); setToast("Failed to delete card.", "error"); }
   };
 
+  const resetCard = async () => {
+    try {
+      const updated = await loggedInvoke("reset_card", { cardId: form.id });
+      const normalized = {
+        ...updated,
+        support: updated.support ?? "",
+        front_image: updated.front_image ?? null,
+        back_image: updated.back_image ?? null,
+        front_audio: updated.front_audio ?? null,
+        back_audio: updated.back_audio ?? null,
+      };
+      setForm(normalized);
+      baselineRef.current = snapshotCard(normalized);
+      setCardLog([]);
+      onRescheduled(updated);
+      onCardReset?.();
+      setToast("Card reset to a fresh Tier 1 review.");
+    } catch (e) { logError("catch", e); setToast("Failed to reset card.", "error"); }
+  };
+
   const markForReview = async () => {
     try {
       const updated = await loggedInvoke("mark_for_review", { cardId: form.id });
@@ -635,7 +657,13 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
       </div>
     );
   })() : (
-    <div className="dk-card-log"><span><span className="dk-log-new">New</span></span><span className="dk-log-last">Unseen</span></div>
+    <div className="dk-card-log">
+      <span>
+        {form.tier === 0 ? <span className="dk-log-new">New</span> : <span className="dk-log-review">Review</span>}
+        {form.tier >= 1 && ` · Tier ${form.tier}`}
+      </span>
+      <span className="dk-log-last">Unseen</span>
+    </div>
   );
 
   if (previewing) {
@@ -764,6 +792,19 @@ export function CardEditor({ setToast, card, onSaved, onDeleted, onRescheduled, 
 
       <div className="dk-editor-actions">
         <ConfirmDelete onConfirm={deleteCard} />
+        {form.tier > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+            {confirmingReset ? (
+              <span style={{ display: "inline-flex", gap: 4, alignItems: "center", whiteSpace: "nowrap", flexShrink: 0 }}>
+                <button className="btn-green" onClick={() => { resetCard(); setConfirmingReset(false); }}>Yes</button>
+                <button className="quiet" onClick={() => setConfirmingReset(false)}>No</button>
+              </span>
+            ) : (
+              <button className="btn-green" onClick={() => setConfirmingReset(true)}>Reset to Tier 1</button>
+            )}
+            <Tip text="Resets this card to Tier 1 review and clears its own grade history and retention. The card returns to the review pool tomorrow." />
+          </div>
+        )}
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 12 }}>
           {inPlan && (
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -1083,6 +1124,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
   const [today, setToday] = useState(null);
   const [lastSeenMap, setLastSeenMap] = useState({});
   const [retentionMap, setRetentionMap] = useState({});
+  const [leechSet, setLeechSet] = useState(() => new Set());
   // Bumped when a deck action wipes grade logs, so the editor refetches
   const [logVersion, setLogVersion] = useState(0);
   const [creatorOpen, setCreatorOpen] = useState(false);
@@ -1169,6 +1211,9 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
     loggedInvoke("get_card_retention_rates", { deckId: deck.id })
       .then(pairs => setRetentionMap(Object.fromEntries(pairs)))
       .catch(e => logError("catch", e));
+    loggedInvoke("get_deck_leech_ids", { deckId: deck.id })
+      .then(ids => setLeechSet(new Set(ids)))
+      .catch(e => logError("catch", e));
   }, [deck.id]);
 
   const planName = deck.plan_id ? (plans.find((p) => p.id === deck.plan_id)?.name ?? null) : null;
@@ -1210,6 +1255,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
       setLastSeenMap(Object.fromEntries(pairs));
       const rates = await loggedInvoke("get_card_retention_rates", { deckId: deck.id });
       setRetentionMap(Object.fromEntries(rates));
+      setLeechSet(new Set(await loggedInvoke("get_deck_leech_ids", { deckId: deck.id })));
       setLogVersion((v) => v + 1);
       setToast(archivePrevious ? "Deck progress reset and old stats archived." : "Deck progress reset.");
       setConfirmReset(false);
@@ -1251,6 +1297,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
     else if (filter === "cram") result = deck.plan_id ? result.filter(c => c.is_cram) : [];
     else if (filter === "new") result = result.filter(c => c.tier == 0);
     else if (filter === "review") result = result.filter(c => c.tier != 0);
+    else if (filter === "leech") result = result.filter(c => leechSet.has(c.id));
     else if (filter === "custom") result = result.filter(c => !c.is_uploaded);
     else if (filter === "uploaded") result = result.filter(c => c.is_uploaded);
 
@@ -1276,7 +1323,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
     else if (sortDir === "desc") result = [...result].reverse();
 
     return result;
-  }, [cards, search, scopeMain, scopeSupport, filter, dateSince, dateUntil, lastSeenMap, retentionMap, sort, sortDir, deck.plan_id]);
+  }, [cards, search, scopeMain, scopeSupport, filter, dateSince, dateUntil, lastSeenMap, retentionMap, leechSet, sort, sortDir, deck.plan_id]);
 
   const SORTS = [
     { key: "id",        label: "Created"   },
@@ -1326,6 +1373,14 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
   };
   const handleRescheduled = (updated) => {
     setCards((prev) => prev.map((c) => c.id === updated.id ? updated : c));
+  };
+  // A card reset wipes its grade log, so the last-seen and retention maps reload like a deck reset
+  const handleCardReset = async () => {
+    const pairs = await loggedInvoke("get_card_last_seen_dates", { deckId: deck.id });
+    setLastSeenMap(Object.fromEntries(pairs));
+    const rates = await loggedInvoke("get_card_retention_rates", { deckId: deck.id });
+    setRetentionMap(Object.fromEntries(rates));
+    setLeechSet(new Set(await loggedInvoke("get_deck_leech_ids", { deckId: deck.id })));
   };
 
   return (
@@ -1405,6 +1460,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
                 ))}
                 <span />
                 {[
+                  { key: "leech",    label: "Leech"    },
                   { key: "paused",   label: "Paused"   },
                   { key: "unpaused", label: "Unpaused" },
                   { key: "custom",   label: "Custom"   },
@@ -1520,6 +1576,7 @@ function CardView({ setToast, deck, onBack, returnTo, onReturnToOrigin, onNaviga
           onSaved={handleSaved}
           onDeleted={handleDeleted}
           onRescheduled={handleRescheduled}
+          onCardReset={handleCardReset}
           inPlan={!!deck.plan_id}
           logVersion={logVersion}
         />
