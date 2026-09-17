@@ -153,6 +153,23 @@
 .nb-tb-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .nb-tb-sep { width: 1px; background: var(--t-border); margin: 0 3px; align-self: stretch; flex-shrink: 0; }
 
+/* Show/Hide on the reveal block mirrors the plan enable/disable button, solid in both states */
+.nb-reveal-toggle {
+  font-size: 10px;
+  font-weight: 700;
+  font-family: inherit;
+  padding: 2px 9px;
+  border: 1px solid var(--t-accent-h);
+  border-radius: var(--t-r-btn);
+  background: var(--t-accent-h);
+  color: var(--t-accent-fg);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: filter var(--t-ease);
+}
+.nb-reveal-toggle:hover { background: var(--t-accent-h); border-color: var(--t-accent-h); color: var(--t-accent-fg); box-shadow: none; filter: brightness(0.92); }
+
 .nb-tb-select {
   font-size: 12px;
   padding: 2px 4px;

@@ -44,11 +44,11 @@ function RevealBlockView({ node, updateAttributes, editor }) {
                         Prompt
                     </div>
                     {isEditable ? (
-                        <input
-                            type="text"
+                        <textarea
                             value={node.attrs.prompt}
                             placeholder="Write your prompt here…"
                             onChange={(e) => updateAttributes({ prompt: e.target.value })}
+                            rows={2}
                             style={{
                                 flex: 1,
                                 border: "none",
@@ -56,11 +56,12 @@ function RevealBlockView({ node, updateAttributes, editor }) {
                                 padding: "8px 10px",
                                 fontSize: 14,
                                 fontFamily: "inherit",
+                                resize: "vertical",
                                 background: "var(--t-surface)",
                             }}
                         />
                     ) : (
-                        <div style={{ flex: 1, padding: "8px 10px" }}>
+                        <div style={{ flex: 1, padding: "8px 10px", whiteSpace: "pre-wrap" }}>
                             {node.attrs.prompt || <em style={{ color: "var(--t-text-3)" }}>No prompt</em>}
                         </div>
                     )}
@@ -76,22 +77,7 @@ function RevealBlockView({ node, updateAttributes, editor }) {
                     }}>
                         <span>Answer</span>
                         {!isEditable && (
-                            <button
-                                onClick={() => setRevealed((r) => !r)}
-                                style={{
-                                    fontSize: 10,
-                                    fontWeight: 700,
-                                    fontFamily: "inherit",
-                                    padding: "2px 9px",
-                                    border: "1px solid var(--t-accent-bdr)",
-                                    borderRadius: "var(--t-r)",
-                                    background: revealed ? "var(--t-accent)" : "var(--t-surface)",
-                                    color: revealed ? "var(--t-accent-fg)" : "var(--t-accent-h)",
-                                    cursor: "pointer",
-                                    whiteSpace: "nowrap",
-                                    transition: "background var(--t-ease), color var(--t-ease)",
-                                }}
-                            >
+                            <button className="nb-reveal-toggle" onClick={() => setRevealed((r) => !r)}>
                                 {revealed ? "Hide" : "Show"}
                             </button>
                         )}
