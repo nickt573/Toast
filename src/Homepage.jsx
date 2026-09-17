@@ -548,7 +548,10 @@ function FreeTodoPopup({ planId, planResources, allGroups, todos = [], onConfirm
             <div className="hp-overlay">
                 {/* Keyed per mode, reusing the scrolled node skews the short prescreen */}
                 <div className="hp-popup" key="choose">
-                    <div className="hp-popup-title">Log Extra Activity</div>
+                    <div className="hp-popup-head">
+                        <button onClick={onCancel}>Cancel</button>
+                        <div className="hp-popup-title">Log Extra Activity</div>
+                    </div>
                     <button className="primary" onClick={startBlank}>+ Create My Own</button>
                     <div>
                         <div className="hp-popup-label">Or choose an existing todo</div>
@@ -564,9 +567,6 @@ function FreeTodoPopup({ planId, planResources, allGroups, todos = [], onConfirm
                             ))}
                         </div>
                     </div>
-                    <div className="hp-popup-actions">
-                        <button onClick={onCancel}>Cancel</button>
-                    </div>
                 </div>
             </div>
         );
@@ -575,7 +575,12 @@ function FreeTodoPopup({ planId, planResources, allGroups, todos = [], onConfirm
     return (
         <div className="hp-overlay">
             <div className="hp-popup" key="form">
-                <div className="hp-popup-title">Log Extra Activity</div>
+                <div className="hp-popup-head">
+                    {todos.length > 0
+                        ? <button onClick={() => setMode("choose")}>← Back</button>
+                        : <button onClick={onCancel}>Cancel</button>}
+                    <div className="hp-popup-title">Log Extra Activity</div>
+                </div>
 
                 <div>
                     <div className="hp-popup-label">Date</div>
@@ -653,10 +658,6 @@ function FreeTodoPopup({ planId, planResources, allGroups, todos = [], onConfirm
                 </div>
 
                 <div className="hp-popup-actions">
-                    {todos.length > 0 && (
-                        <button style={{ marginRight: "auto" }} onClick={() => setMode("choose")}>← Back</button>
-                    )}
-                    <button onClick={onCancel}>Cancel</button>
                     <button className="primary" onClick={submit}>Log</button>
                 </div>
             </div>
