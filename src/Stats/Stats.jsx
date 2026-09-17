@@ -2230,6 +2230,12 @@ export default function Stats({ setToast, onNavigateToGroup, returnContext, onCo
     }).catch(e => { logError("catch", e); setLoading(false); });
   }, []);
 
+  // Keep the open tab on a side that has data, so a hidden tab never leaves an empty panel
+  useEffect(() => {
+    if (contentTab === "decks" && groupStats.length === 0 && todoStats.length > 0) setContentTab("todos");
+    else if (contentTab === "todos" && todoStats.length === 0 && groupStats.length > 0) setContentTab("decks");
+  }, [groupStats, todoStats]);
+
   const openDeck = (group, pageId = null) => {
     onNavigateToGroup(group, {
       menu: "stats",
@@ -2427,20 +2433,26 @@ export default function Stats({ setToast, onNavigateToGroup, returnContext, onCo
 
           <ChartPanel groupStats={groupStats} todoStats={todoStats} today={today} />
 
+          {(groupStats.length > 0 || todoStats.length > 0) && (
           <div className="st-tabs">
+            {groupStats.length > 0 && (
             <button className={`st-tab st-tab--decks${contentTab === "decks" ? " active" : ""}`}
               onClick={() => contentTab === "decks" ? setDecksFilterOpen(o => !o) : setContentTab("decks")}
               title="Click again to show filters">
               Decks<span className="st-tab-caret">{contentTab === "decks" ? (decksFilterOpen ? "▾" : "▸") : ""}</span>
             </button>
+            )}
+            {todoStats.length > 0 && (
             <button className={`st-tab st-tab--todos${contentTab === "todos" ? " active" : ""}`}
               onClick={() => contentTab === "todos" ? setTodosFilterOpen(o => !o) : setContentTab("todos")}
               title="Click again to show filters">
               Todos<span className="st-tab-caret">{contentTab === "todos" ? (todosFilterOpen ? "▾" : "▸") : ""}</span>
             </button>
+            )}
           </div>
+          )}
 
-          {contentTab === "decks" && (
+          {contentTab === "decks" && groupStats.length > 0 && (
             <DeckSessionsTab
               groupStats={groupStats}
               deckResets={deckResets}
@@ -2451,7 +2463,7 @@ export default function Stats({ setToast, onNavigateToGroup, returnContext, onCo
               setToast={setToast}
             />
           )}
-          {contentTab === "todos" && (
+          {contentTab === "todos" && todoStats.length > 0 && (
             <TodosTab
               todoStats={todoStats}
               today={today}
