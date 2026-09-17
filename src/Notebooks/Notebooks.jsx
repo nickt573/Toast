@@ -43,6 +43,19 @@ const FONT_COLORS = [
     { label: "Grey",       value: "#6B5458" },
 ];
 
+// Cell fills sit behind text, so value is a light true-hue tint, while swatch shows a bolder
+// standard rainbow color on the picker square
+const FILL_COLORS = [
+    { label: "Default", value: null,      swatch: null },
+    { label: "Red",     value: "#F4A9A3", swatch: "#E5484D" },
+    { label: "Orange",  value: "#F7C489", swatch: "#F5871F" },
+    { label: "Yellow",  value: "#F6E68A", swatch: "#F2C94C" },
+    { label: "Green",   value: "#A9DCA9", swatch: "#3FA85A" },
+    { label: "Blue",    value: "#A5C8EC", swatch: "#2F80ED" },
+    { label: "Purple",  value: "#CBB6E6", swatch: "#9B51E0" },
+    { label: "Grey",    value: "#DAD6D6", swatch: "#98999B" },
+];
+
 // A fill belongs to the cell rather than to the text in it, so it stays put while the
 // contents are edited and survives a row or column moving
 const cellFillAttribute = {
@@ -585,10 +598,10 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
                     )}
                     {fillPrompt && inTable && (
                         <div className="nb-inline-prompt nb-color-prompt">
-                            {FONT_COLORS.map(({ label, value }) => (
+                            {FILL_COLORS.map(({ label, value, swatch }) => (
                                 <button key={label} title={label}
                                     className={`nb-color-swatch${value === null ? " nb-color-swatch--default" : ""}${activeFill === value ? " active" : ""}`}
-                                    style={value ? { background: value } : undefined}
+                                    style={swatch ? { background: swatch } : undefined}
                                     onClick={() => applyFill(value)}>
                                     {value === null ? "Default" : ""}
                                 </button>
