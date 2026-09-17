@@ -672,6 +672,7 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
     const [weekDay, setWeekDay] = useState(null);
     // only hides todos off that day, all keeps them but dims them
     const [dayMode, setDayMode] = useState("only");
+    const [todoSearch, setTodoSearch] = useState("");
 
     const toggleSection = (key) => setCollapsed(c => ({ ...c, [key]: !c[key] }));
 
@@ -714,6 +715,7 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
         setEditingPlan(plan);
         setWeekDay(null);
         setDayMode("only");
+        setTodoSearch("");
         try {
             const [t, r] = await Promise.all([
                 loggedInvoke("get_todos", { planId: plan.id }),
@@ -791,7 +793,9 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
         : onNavigateToGroup;
 
     // A day preview hides todos disabled that day, or keeps them dimmed in all mode
-    const displayTodos = weekDay === null || dayMode === "all" ? todos : todos.filter((t) => activeOnDay(t, weekDay));
+    const dayTodos = weekDay === null || dayMode === "all" ? todos : todos.filter((t) => activeOnDay(t, weekDay));
+    const todoQuery = todoSearch.trim().toLowerCase();
+    const displayTodos = todoQuery ? dayTodos.filter((t) => (t.text || "").toLowerCase().includes(todoQuery)) : dayTodos;
     const totalTodos = plans.reduce((s, p) => s + (summaries[p.id]?.todos ?? 0), 0);
     const totalResources = plans.reduce((s, p) => s + (summaries[p.id]?.resources ?? 0), 0);
     const totalDecks = plans.reduce((s, p) => s + (summaries[p.id]?.decks ?? 0), 0);
@@ -820,6 +824,9 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
                                 {todos.length === 0 && <div className="empty-bubble">No todos yet.</div>}
                                 {todos.length > 0 && (
                                     <div className="todo-filters">
+                                        <input type="text" className="todo-search-input" placeholder="Search todos"
+                                            value={todoSearch} onChange={(e) => setTodoSearch(e.target.value)}
+                                            onKeyDown={(e) => { if (e.key === "Escape") setTodoSearch(""); }} />
                                         <div className="todo-filter-seg">
                                             <button className={weekDay === null ? "active" : ""} onClick={() => setWeekDay(null)}>All</button>
                                             {DAY_LABELS.map((d, i) => (
