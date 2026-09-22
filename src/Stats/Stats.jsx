@@ -38,6 +38,9 @@ const YELLOW_BG = "rgba(224,169,46,0.78)";
 // Category colors are defined once in PlanUtils and shared with Todos
 const CATEGORY_COLORS = CATEGORY_COLOR_BY_LABEL;
 
+// Remembers whether deck time folds into the Vocabulary category across app restarts
+const DECK_IN_VOCAB_KEY = "stats-deck-in-vocab";
+
 // Helpers
 
 function fmtTime(minutes) {
@@ -295,7 +298,7 @@ function buildByDeckData(groupStats) {
   };
 }
 
-function buildByCategoryData(todoStats) {
+function buildByCategoryData(todoStats, groupStats = [], includeDeckTime = false) {
   const byCategory = {};
   todoStats.forEach(r => {
     const cats = parseCategories(r.category);
@@ -303,6 +306,12 @@ function buildByCategoryData(todoStats) {
       byCategory[cat] = (byCategory[cat] || 0) + r.time_spent_minutes;
     });
   });
+
+  // Deck study is vocabulary practice, so fold its time into that category when asked
+  if (includeDeckTime) {
+    const deckMins = groupStats.reduce((s, r) => s + r.time_spent_minutes, 0);
+    if (deckMins > 0) byCategory["Vocabulary"] = (byCategory["Vocabulary"] || 0) + deckMins;
+  }
 
   // Canonical category order first, any unrecognized legacy labels go last
   const order = CATEGORIES.map(c => c.label);
@@ -548,6 +557,9 @@ const RANGES = [
 function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
   const [tab, setTab] = useState("bytime");
   const [showAvg, setShowAvg] = useState(false);
+  const [deckInVocab, setDeckInVocab] = useState(() => {
+    try { return localStorage.getItem(DECK_IN_VOCAB_KEY) === "1"; } catch { return false; }
+  });
   const [range,  setRange]  = useState(30);
   const [offset, setOffset] = useState(0);
   const [retMode, setRetMode] = useState("daily");
@@ -597,7 +609,7 @@ function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
   );
 
   const byDeckData    = buildByDeckData(groupStats);
-  const byCatData     = buildByCategoryData(todoStats);
+  const byCatData     = buildByCategoryData(todoStats, groupStats, deckInVocab);
 
   const canGoNewer = offset > 0;
 
@@ -635,15 +647,14 @@ function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
           </button>
         ))}
       </div>
-      {extra && <span style={{ marginLeft: 10, display: "inline-flex", alignItems: "center" }}>{extra}</span>}
       {range === null ? (
         win.unit !== "day" && (
-          <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--t-text-3)" }}>
+          <span style={{ marginLeft: 10, fontSize: 11, color: "var(--t-text-3)" }}>
             {win.unit === "week" ? "weekly" : "monthly"} totals
           </span>
         )
       ) : (
-        <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ marginLeft: 10, display: "flex", alignItems: "center", gap: 6 }}>
           <button className="st-btn-sm" disabled={!win.canGoOlder} style={!win.canGoOlder ? { opacity: 0.4 } : {}}
             onClick={() => setOffset(o => o + 1)}>‹</button>
           <span style={{ fontSize: 11, color: "var(--t-text-3)", fontVariantNumeric: "tabular-nums" }}>
@@ -653,6 +664,7 @@ function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
             onClick={() => setOffset(o => o - 1)}>›</button>
         </span>
       )}
+      {extra && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>{extra}</span>}
     </div>
   );
 
@@ -676,6 +688,16 @@ function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
         </div>
         {(tab === "bycards" || tab === "bydeck") && legend}
         {tab === "bytime" && timeLegend}
+        {tab === "bycat" && (
+          <label style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "var(--t-text-2)", cursor: "pointer", userSelect: "none" }}>
+            <input type="checkbox" checked={deckInVocab} onChange={() => setDeckInVocab(v => {
+              const next = !v;
+              try { localStorage.setItem(DECK_IN_VOCAB_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ }
+              return next;
+            })} />
+            Include Deck time in Vocabulary
+          </label>
+        )}
       </div>
 
       {tab === "bytime" && (
@@ -685,7 +707,7 @@ function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
               {rangeControls(timeWin,
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "var(--t-text-2)", cursor: "pointer", userSelect: "none" }}>
                   <input type="checkbox" checked={showAvg} onChange={() => setShowAvg(a => !a)} />
-                  Average Time
+                  Show average time
                 </label>
               )}
               {timeData.labels.length === 0
