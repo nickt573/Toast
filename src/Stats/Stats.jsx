@@ -40,6 +40,8 @@ const CATEGORY_COLORS = CATEGORY_COLOR_BY_LABEL;
 
 // Remembers whether deck time folds into the Vocabulary category across app restarts
 const DECK_IN_VOCAB_KEY = "stats-deck-in-vocab";
+// Remembers whether the By Time chart draws its average line across app restarts
+const SHOW_AVG_KEY = "stats-show-avg";
 
 // Helpers
 
@@ -556,7 +558,9 @@ const RANGES = [
 
 function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
   const [tab, setTab] = useState("bytime");
-  const [showAvg, setShowAvg] = useState(false);
+  const [showAvg, setShowAvg] = useState(() => {
+    try { return localStorage.getItem(SHOW_AVG_KEY) === "1"; } catch { return false; }
+  });
   const [deckInVocab, setDeckInVocab] = useState(() => {
     try { return localStorage.getItem(DECK_IN_VOCAB_KEY) === "1"; } catch { return false; }
   });
@@ -706,8 +710,12 @@ function ChartPanel({ groupStats: allGroupStats, todoStats, today }) {
           : <div>
               {rangeControls(timeWin,
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "var(--t-text-2)", cursor: "pointer", userSelect: "none" }}>
-                  <input type="checkbox" checked={showAvg} onChange={() => setShowAvg(a => !a)} />
-                  Show average time
+                  <input type="checkbox" checked={showAvg} onChange={() => setShowAvg(a => {
+                    const next = !a;
+                    try { localStorage.setItem(SHOW_AVG_KEY, next ? "1" : "0"); } catch { /* storage unavailable */ }
+                    return next;
+                  })} />
+                Show average time
                 </label>
               )}
               {timeData.labels.length === 0
