@@ -436,7 +436,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   cursor: pointer;
 }
 .hp-deck-row:last-child { margin-bottom: 0; }
-.hp-deck-row--empty { cursor: default !important; --t-stripe: var(--t-green-bdr); --t-stripe-hi: var(--t-green); }
+.hp-deck-row--empty { cursor: default !important; --t-stripe: var(--t-green-stripe); --t-stripe-hi: var(--t-green); }
 /* A greyed blue, and bar and border share it so the hover swap to --t-stripe-hi is a no-op */
 .hp-deck-row--idle { cursor: default !important; --t-idle: color-mix(in srgb, var(--t-blue-lt) 32%, #d8dce0); --t-stripe: var(--t-idle); --t-stripe-hi: var(--t-idle); opacity: 0.6; }
 .hp-deck-row--idle .hp-deck-name { color: color-mix(in srgb, var(--t-blue) 55%, #777); font-weight: 600; }
