@@ -612,6 +612,14 @@ fn redate_todo_stat(conn: &Connection, id: i64, old_date: &str, new_date: &str) 
     if old_date == new_date {
         return Ok(id);
     }
+    // A moved entry detaches into an extra, and leaving today unchecks its todo like a delete
+    let todo_id: Option<i64> =
+        conn.query_row("SELECT todo_id FROM todo_stats WHERE id=?1", [id], |r| r.get(0))?;
+    if let Some(todo_id) = todo_id {
+        if old_date == get_date(conn)? {
+            conn.execute("UPDATE todo SET is_done = FALSE WHERE id = ?1", [todo_id])?;
+        }
+    }
     // Defer foreign keys so the join rows can follow the parent to its new id
     conn.execute_batch("PRAGMA defer_foreign_keys = ON")?;
     let new_id: i64 =
@@ -619,7 +627,7 @@ fn redate_todo_stat(conn: &Connection, id: i64, old_date: &str, new_date: &str) 
             r.get(0)
         })?;
     conn.execute(
-        "UPDATE todo_stats SET id=?1, date=?2 WHERE id=?3",
+        "UPDATE todo_stats SET id=?1, date=?2, todo_id=NULL WHERE id=?3",
         rusqlite::params![new_id, new_date, id],
     )?;
     conn.execute(
