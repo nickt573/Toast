@@ -56,6 +56,12 @@ pub fn unpause_all(group_id: i64, state: tauri::State<AppState>) -> Result<(), S
 }
 
 #[tauri::command]
+pub fn is_all_paused(group_id: i64, state: tauri::State<AppState>) -> Result<bool, String> {
+    let conn = state.conn.lock().unwrap();
+    scheduling::is_all_paused(group_id, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn clamp_group(group_id: i64, state: tauri::State<AppState>) -> Result<(), String> {
     let conn = state.conn.lock().unwrap();
     scheduling::clamp_group(group_id, &conn).map_err(|e| e.to_string())

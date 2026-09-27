@@ -153,6 +153,7 @@ pub fn run() {
             commands::srs::update_scheduler,
             commands::srs::pause_all,
             commands::srs::unpause_all,
+            commands::srs::is_all_paused,
             commands::srs::clamp_group,
             commands::srs::max_clamp_group,
             commands::srs::add_group_time,

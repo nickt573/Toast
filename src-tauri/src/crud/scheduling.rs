@@ -48,6 +48,15 @@ pub fn unpause_all(group_id: i64, conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// True when the deck has cards and every one of them is paused
+pub fn is_all_paused(group_id: i64, conn: &Connection) -> Result<bool> {
+    conn.query_row(
+        "SELECT COUNT(*) > 0 AND COUNT(*) FILTER (WHERE is_paused = FALSE) = 0 FROM card WHERE group_id = ?1",
+        [group_id],
+        |row| row.get(0),
+    )
+}
+
 pub fn get_date(conn: &Connection) -> Result<String> {
     Ok(
         conn.query_row("SELECT date FROM app_date WHERE id = 0", [], |row| {
