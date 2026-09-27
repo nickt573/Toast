@@ -425,10 +425,13 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 }
 
 /* Deck rows, blue striped bars, hover only deepens */
+/* Laid out like the plan page's deck rows, the name spans both lines on the left */
 .hp-deck-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name pause" "name counts";
   align-items: center;
-  gap: 10px;
+  column-gap: 10px; row-gap: 8px;
   padding: 12px var(--t-stripe-gutter) 12px 16px;
   --t-stripe: var(--t-blue-stripe);
   --t-stripe-hi: var(--t-blue-lt);
@@ -440,7 +443,10 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 /* A greyed blue, and bar and border share it so the hover swap to --t-stripe-hi is a no-op */
 .hp-deck-row--idle { cursor: default !important; --t-idle: color-mix(in srgb, var(--t-blue-lt) 32%, #d8dce0); --t-stripe: var(--t-idle); --t-stripe-hi: var(--t-idle); opacity: 0.6; }
 .hp-deck-row--idle .hp-deck-name { color: color-mix(in srgb, var(--t-blue) 55%, #777); font-weight: 600; }
-.hp-deck-name { flex: 1; font-weight: 700; font-size: 18px; color: var(--t-title); }
+/* Rows without counts keep the button level with the name */
+.hp-deck-row--idle, .hp-deck-row--empty { grid-template-areas: "name pause"; }
+.hp-deck-name-wrap { grid-area: name; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hp-deck-name { min-width: 0; font-weight: 700; font-size: 18px; color: var(--t-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The completed mark is the plan's own green circle and white check, not a glyph */
 .hp-deck-check { position: relative; width: 20px; height: 20px; border-radius: 50%; background: var(--t-green); flex-shrink: 0; user-select: none; }
 .hp-deck-check::after { content: ""; position: absolute; top: 46%; left: 50%; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: translate(-50%, -55%) rotate(45deg); }
@@ -448,8 +454,25 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 .hp-studied-label { font-size: 11px; font-weight: 600; color: var(--t-text-3); }
 .hp-studied-today .hp-deck-new, .hp-studied-today .hp-deck-review { font-size: 12px; min-width: 0; }
 
-.hp-deck-counts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.hp-deck-new, .hp-deck-review, .hp-deck-cram { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 92px; box-sizing: border-box; }
+/* Top right with the counts under it, the same slots the plan page gives its counts and actions */
+.hp-deck-pause {
+  grid-area: pause;
+  justify-self: end;
+  font-size: 10px;
+  padding: 1px 8px;
+  background: var(--t-blue);
+  border-color: var(--t-blue);
+  color: var(--t-accent-fg);
+}
+.hp-deck-pause:hover {
+  background: var(--t-blue);
+  border-color: var(--t-blue);
+  color: var(--t-accent-fg);
+  filter: brightness(0.92);
+}
+
+.hp-deck-counts { grid-area: counts; justify-self: end; display: flex; gap: 6px; }
+.hp-deck-new, .hp-deck-review, .hp-deck-cram { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 88px; box-sizing: border-box; white-space: nowrap; }
 
 /* Study session */
 .hp-session {

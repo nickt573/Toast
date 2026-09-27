@@ -1003,8 +1003,11 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, setToa
         async function loadCounts() {
             const entries = await Promise.all(
                 srsGroups.map(async ([group]) => {
-                    const [newDue, reviewDue, cramDue] = await loggedInvoke("count_due_items", { groupId: group.id });
-                    return [group.id, { newDue, reviewDue, cramDue }];
+                    const [[newDue, reviewDue, cramDue], allPaused] = await Promise.all([
+                        loggedInvoke("count_due_items", { groupId: group.id }),
+                        loggedInvoke("is_all_paused", { groupId: group.id }),
+                    ]);
+                    return [group.id, { newDue, reviewDue, cramDue, allPaused }];
                 })
             );
             setDueCounts(Object.fromEntries(entries));
@@ -1063,6 +1066,13 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, setToa
             await loggedInvoke("set_todo_skipped", { todoId: todo.id, skipped: !todo.is_skipped });
             await loadData();
         } catch (e) { logError("catch", e); setToast("Failed to skip todo.", "error"); }
+    }
+
+    async function handleDeckPause(group, allPaused) {
+        try {
+            await loggedInvoke(allPaused ? "unpause_all" : "pause_all", { groupId: group.id });
+            await loadData();
+        } catch (e) { logError("catch", e); setToast(allPaused ? "Failed to unpause cards." : "Failed to pause cards.", "error"); }
     }
 
     async function handleUncheckExtra(stat) {
@@ -1286,8 +1296,8 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, setToa
                         <div className="empty-bubble">No decks linked for study.</div>
                     )}
                     {srsGroups.map(([group]) => {
-                        const counts = dueCounts[group.id] || { newDue: 0, reviewDue: 0, cramDue: 0 };
-                        const { newDue, reviewDue, cramDue } = counts;
+                        const counts = dueCounts[group.id] || { newDue: 0, reviewDue: 0, cramDue: 0, allPaused: false };
+                        const { newDue, reviewDue, cramDue, allPaused } = counts;
                         const hasDue = newDue > 0 || reviewDue > 0 || cramDue > 0;
                         // Nothing due and nothing studied today reads as idle, not a green completion
                         const doneToday = studiedDeckIds.has(group.id);
@@ -1297,17 +1307,23 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, setToa
                                 onClick={() => hasDue && onStartSession(group)}
                                 className={`hp-deck-row${!hasDue && doneToday ? " hp-deck-row--empty" : ""}${!hasDue && !doneToday ? " hp-deck-row--idle" : ""}`}
                             >
-                                {!hasDue && doneToday && <span className="hp-deck-check" />}
-                                <span className="hp-deck-name">{group.name}</span>
+                                <div className="hp-deck-name-wrap">
+                                    {!hasDue && doneToday && <span className="hp-deck-check" />}
+                                    <span className="hp-deck-name">{group.name}</span>
+                                </div>
                                 {hasDue &&
                                     <span className="hp-deck-counts">
-                                        {/* Stacked and dimmed at zero the way the session header
-                                            does it, so none ever slides into another's place */}
+                                        {/* Dimmed at zero the way the session header does it, so none
+                                            ever slides into another's place */}
                                         <span className="hp-deck-new" style={{ opacity: newDue > 0 ? 1 : 0.45 }}>New: {newDue}</span>
                                         <span className="hp-deck-review" style={{ opacity: reviewDue > 0 ? 1 : 0.45 }}>Review: {reviewDue}</span>
                                         {cramDue > 0 && <span className="hp-deck-cram">Cram: {cramDue}</span>}
                                     </span>
                                 }
+                                <button className="hp-deck-pause"
+                                    onClick={(e) => { e.stopPropagation(); handleDeckPause(group, allPaused); }}>
+                                    {allPaused ? "Unpause All" : "Pause All"}
+                                </button>
                             </div>
                         );
                     })}
