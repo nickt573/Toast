@@ -808,12 +808,15 @@ function CardCreatorPanel({ setToast }) {
         </svg>
     );
 
+    // An open card swaps Create for Back so leaving it never needs a scroll to the top
     const modeButton = mode === "create"
         ? { icon: searchGlass, label: "Search", onClick: () => {
             if (!deckId) { setToast("Please select a deck.", "warn"); return; }
             setMode("search");
         } }
-        : { icon: "+", label: "Create", onClick: () => setMode("create") };
+        : selectedCard
+            ? { icon: "←", label: "Back", onClick: () => setSelectedCardId(null) }
+            : { icon: "+", label: "Create", onClick: () => setMode("create") };
 
     return (
         <div
@@ -852,7 +855,6 @@ function CardCreatorPanel({ setToast }) {
                             onRescheduled={onCardRescheduled}
                             inPlan={!!selectedDeck?.plan_id}
                             logVersion={0}
-                            onBack={() => setSelectedCardId(null)}
                         />
                     ) : (
                         <CardSearchForm
