@@ -46,6 +46,12 @@ pub fn update_scheduler(scheduler: Scheduler, plan_id: i64, category: i64, state
 }
 
 #[tauri::command]
+pub fn preview_scheduler(scheduler: Scheduler, state: tauri::State<AppState>) -> Result<((i64, i64), (i64, i64)), String> {
+    let conn = state.db();
+    scheduling::preview_scheduler(scheduler, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn pause_all(group_id: i64, state: tauri::State<AppState>) -> Result<(), String> {
     let conn = state.db();
     scheduling::pause_all(group_id, &conn).map_err(|e| e.to_string())
@@ -73,6 +79,18 @@ pub fn clamp_group(group_id: i64, state: tauri::State<AppState>) -> Result<(), S
 pub fn max_clamp_group(group_id: i64, state: tauri::State<AppState>) -> Result<(), String> {
     let conn = state.db();
     scheduling::max_clamp_group(group_id, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn clear_cram(group_id: i64, state: tauri::State<AppState>) -> Result<(), String> {
+    let conn = state.db();
+    scheduling::clear_cram(group_id, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn advance_group(group_id: i64, state: tauri::State<AppState>) -> Result<(), String> {
+    let conn = state.db();
+    scheduling::advance_group(group_id, &conn).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -41,6 +41,18 @@ pub fn update_scheduler(scheduler: Scheduler, conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// The new and review cards due now, then after saving these settings, without saving them
+pub fn preview_scheduler(scheduler: Scheduler, conn: &Connection) -> Result<((i64, i64), (i64, i64))> {
+    let group_id = scheduler.group_id;
+    let due = |conn: &Connection| Ok::<_, rusqlite::Error>((due_in(conn, group_id, NEW)?, due_in(conn, group_id, REVIEW)?));
+    let before = due(conn)?;
+    let tx = conn.unchecked_transaction()?;
+    update_scheduler(scheduler, &tx)?;
+    let after = due(&tx)?;
+    tx.rollback()?;
+    Ok((before, after))
+}
+
 pub fn pause_all(group_id: i64, conn: &Connection) -> Result<()> {
     conn.execute(
         "UPDATE card SET is_due = FALSE, is_paused = TRUE WHERE group_id = ?1",
@@ -239,6 +251,12 @@ pub fn count_due_items(group_id: &i64, conn: &Connection) -> Result<(i64, i64, i
     )?;
     let unlocked = new_due + review_due > 0 || cram_open(*group_id, conn)?;
     Ok((new_due, review_due, if unlocked { cram_due } else { 0 }))
+}
+
+/// Clears cram from every card in the deck
+pub fn clear_cram(group_id: i64, conn: &Connection) -> Result<()> {
+    conn.execute("UPDATE card SET is_cram = FALSE WHERE group_id = ?1", [group_id])?;
+    Ok(())
 }
 
 /// Cram is studyable only once the deck has a stats line in its plan today
@@ -702,6 +720,17 @@ pub fn clamp_group(group_id: i64, conn: &Connection) -> Result<()> {
     set_group(group_id, max_new - studied_new, max_review - studied_review, conn)
 }
 
+/// Moves every unpaused card a day closer, then tops up to the max ignoring studied, never cutting
+pub fn advance_group(group_id: i64, conn: &Connection) -> Result<()> {
+    if !in_plan(group_id, conn) {
+        return Ok(());
+    }
+    step_sequences(group_id, conn)?;
+    let (max_new, max_review) = maxes(group_id, conn)?;
+    fill_track(conn, group_id, NEW, max_new)?;
+    fill_track(conn, group_id, REVIEW, max_review)
+}
+
 pub fn max_clamp_group(group_id: i64, conn: &Connection) -> Result<()> {
     // A benched deck stays frozen
     if !in_plan(group_id, conn) {
@@ -1011,6 +1040,37 @@ mod bulk_tests {
         }
         fill_group(1, &conn).unwrap();
         conn
+    }
+
+    fn tracks(conn: &Connection) -> (i64, i64) {
+        (due_in(conn, 1, NEW).unwrap(), due_in(conn, 1, REVIEW).unwrap())
+    }
+
+    fn settings(max_new: i32, max_review: i32, can_overflow: bool) -> Scheduler {
+        Scheduler { group_id: 1, max_new, max_review, can_overflow, is_skipped: false, skip_from: None, skip_until: None }
+    }
+
+    #[test]
+    fn turning_overflow_off_lands_on_the_max_minus_studied() {
+        let mut conn = setup(100);
+        conn.execute("UPDATE scheduler SET max_new = 5, max_review = 10, can_overflow = TRUE", []).unwrap();
+        conn.execute("UPDATE card SET is_due = TRUE", []).unwrap();
+        assert_eq!(tracks(&conn), (20, 80));
+        let new_card: i64 = conn.query_row("SELECT id FROM card WHERE tier = 0 LIMIT 1", [], |r| r.get(0)).unwrap();
+        grade_item(new_card, 5, &mut conn).unwrap();
+
+        // Saving with overflow still on leaves the extra cards alone
+        update_scheduler(settings(5, 10, true), &conn).unwrap();
+        assert_eq!(tracks(&conn), (19, 80));
+
+        let preview = preview_scheduler(settings(5, 10, false), &conn).unwrap();
+        assert_eq!(preview, ((19, 80), (4, 10)));
+        assert_eq!(tracks(&conn), (19, 80), "a preview changes nothing");
+        let still_on: bool = conn.query_row("SELECT can_overflow FROM scheduler WHERE group_id = 1", [], |r| r.get(0)).unwrap();
+        assert!(still_on);
+
+        update_scheduler(settings(5, 10, false), &conn).unwrap();
+        assert_eq!(tracks(&conn), (4, 10));
     }
 
     #[test]
@@ -1364,6 +1424,45 @@ mod decouple_tests {
     }
 
     #[test]
+    fn advance_steps_sequences_and_fills_to_max_leaving_stats_and_cram() {
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        for id in 1..=4 { add_card(&conn, id, d.id, 1, 1, false); }
+        add_card(&conn, 5, d.id, 1, 5, false);
+        add_card(&conn, 6, d.id, 1, 5, true);
+        add_group_to_plan(d.id, 1, reviews(3, false, d.id), &mut conn).unwrap();
+        set_studied(&conn, d.id, 1, 0, 2);
+        conn.execute("UPDATE card SET is_cram = TRUE WHERE id = 5", []).unwrap();
+
+        advance_group(d.id, &conn).unwrap();
+        assert_eq!(seq(&conn, 1), 0);
+        assert_eq!(due_ids(&conn, d.id), vec![1, 2, 6], "fills to the max, ignoring studied");
+        assert_eq!(get_studied(d.id, &conn).unwrap(), (0, 2), "stats are untouched");
+        assert_eq!(count_due_items(&d.id, &conn).unwrap().2, 1, "cram stays");
+    }
+
+    #[test]
+    fn pausing_keeps_cram_and_clear_cram_drops_it() {
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        add_card(&conn, 1, d.id, 1, 3, false);
+        add_card(&conn, 2, d.id, 1, 3, false);
+        add_group_to_plan(d.id, 1, sched(d.id), &mut conn).unwrap();
+        conn.execute("UPDATE card SET is_cram = TRUE", []).unwrap();
+        open_stat_line(d.id, &conn).unwrap();
+
+        on_pause_changed(1, d.id, true, false, &conn).unwrap();
+        pause_all(d.id, &conn).unwrap();
+        let cram: i64 = conn.query_row("SELECT COUNT(*) FROM card WHERE is_cram", [], |r| r.get(0)).unwrap();
+        assert_eq!(cram, 2, "pausing keeps cram");
+        unpause_all(d.id, &conn).unwrap();
+        assert_eq!(count_due_items(&d.id, &conn).unwrap().2, 2, "cram counts again on unpause");
+
+        clear_cram(d.id, &conn).unwrap();
+        assert_eq!(count_due_items(&d.id, &conn).unwrap().2, 0);
+    }
+
+    #[test]
     fn locked_cram_counts_nothing_until_a_card_is_due_or_rated() {
         let mut conn = setup();
         let d = create_deck("d".into(), &conn).unwrap();
@@ -1441,6 +1540,18 @@ mod decouple_tests {
         grade_cram(1, false, &conn).unwrap();
         grade_cram(1, false, &conn).unwrap();
         assert_eq!(count_due_items(&d.id, &conn).unwrap().2, 1);
+    }
+
+    #[test]
+    fn advance_never_cuts_below_what_is_due() {
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        for id in 1..=4 { add_card(&conn, id, d.id, 1, 0, false); }
+        add_group_to_plan(d.id, 1, reviews(2, false, d.id), &mut conn).unwrap();
+        conn.execute("UPDATE card SET is_due = TRUE", []).unwrap();
+
+        advance_group(d.id, &conn).unwrap();
+        assert_eq!(due_ids(&conn, d.id), vec![1, 2, 3, 4], "over the max, nothing is cut");
     }
 
     #[test]
