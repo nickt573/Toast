@@ -1,7 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { mediaSrc } from "../mediaPaths";
-import { loggedInvoke, logError } from "../logger";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { logError } from "../logger";
+import { openLink, toUrl } from "../links";
+import { playInTurn, stopAutoplay, subscribeAutoplay, autoplayPath, readAudioBytes } from "./cardAudio";
+import { DEFAULT_LAYOUT, splitPart } from "./cardLayout";
+import { fmtRecTime } from "../audioRecorder";
+import { IS_MOBILE } from "../platform";
+import Glyph from "../mobile/Glyph";
 
 // Helpers
 
@@ -21,31 +26,18 @@ export function rewriteAnkiSrcs(html) {
         });
 }
 
-export function cleanAnkiHtml(html) {
+// Import joins fields with rules, shown as plain line breaks in the card and the editor alike
+export function fieldBreaks(html) {
     if (!html) return "";
     return html
-        .replace(/\{\{[^}]*\}\}/g, "")
-        .replace(/<div[^>]*>\s*<\/div>/gi, "")
-        .replace(/<span>\s*<\/span>/gi, "")
-        // Anki wraps each line in a div, so every div boundary becomes a comma separator
-        .replace(/<div[^>]*>/gi, ", ")
-        .replace(/<\/div>/gi, "")
-        .replace(/(\s*<br\s*\/?>\s*){3,}/gi, "<br/><br/>")
-        .replace(/(\s*,){2,}\s*/g, ", ")
-        .replace(/(<(?:br|hr)[^>]*>\s*)(,\s*)+/gi, "$1")
-        .replace(/^\s*(,\s*)+/, "")
-        // Empty fields joined during import leave stray dividers, so collapse consecutive
-        // rules and drop any at the very start or end
-        .replace(/(?:<hr[^>]*>\s*){2,}/gi, "<hr/>")
-        .replace(/^(?:\s*<hr[^>]*>)+/i, "")
-        .replace(/(?:<hr[^>]*>\s*)+$/i, "")
-        // Field separators show as a vertical gap rather than a visible bar
-        .replace(/<hr[^>]*>/gi, '<div style="height:10px"></div>')
-        .trim();
+        .replace(/(<hr[^>]*>)((?:\s*<hr[^>]*>)+)/gi, (_, first, rest) => first + rest.replace(/<hr[^>]*>/gi, ""))
+        .replace(/^(\s*)<hr[^>]*>/i, "$1")
+        .replace(/<hr[^>]*>(\s*)$/i, "$1")
+        .replace(/<hr[^>]*>/gi, "<br>");
 }
 
 export function renderAnkiHtml(html) {
-    return cleanAnkiHtml(rewriteAnkiSrcs(html));
+    return fieldBreaks(rewriteAnkiSrcs(html));
 }
 
 // Normalize so search queries and card text always compare equal, stripping invisible
@@ -82,38 +74,78 @@ export function stripHtml(str) {
     return result;
 }
 
+const IMAGE_URL = /^https?:\/\/[^\s?#]+\.(?:jpe?g|png|gif|webp|avif|bmp|svg)(?:[?#][^\s]*)?$/i;
+const LINK_IMG_STYLE = "max-width:100%;max-height:280px;object-fit:contain;border-radius:var(--t-r);display:block;margin:10px auto;";
+
+// An image URL shows as its picture, anything else as the link text
+function linkMarkup(url, href) {
+    return IMAGE_URL.test(href)
+        ? `<a href="${href}" rel="noopener noreferrer"><img src="${href}" alt="" style="${LINK_IMG_STYLE}"></a>`
+        : `<a href="${href}" rel="noopener noreferrer">${url}</a>`;
+}
+
+// Links open in the browser rather than inside the app
+export function openLinkClick(e) {
+    const a = e.target.closest("a");
+    if (a && a.href) { e.preventDefault(); openLink(a.href); }
+}
+
 export function LinkifiedText({ text }) {
     const urlRegex = /(https?:\/\/[^\s<>"]+|(?<!\w)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}(?:\/[^\s<>"]*)?)/g;
-    const linked = (text ?? "").replace(urlRegex, (url) => {
-        const href = url.startsWith("http") ? url : `https://${url}`;
-        return `<a href="${href}" rel="noopener noreferrer">${url}</a>`;
-    });
-    const handleClick = (e) => {
-        const a = e.target.closest("a");
-        if (a) { e.preventDefault(); openUrl(a.href); }
-    };
+    const escaped = (text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const linked = escaped.replace(urlRegex, (url) => linkMarkup(url, toUrl(url)));
     return (
         <div
             style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
             dangerouslySetInnerHTML={{ __html: linked }}
-            onClick={handleClick}
+            onClick={openLinkClick}
         />
     );
 }
 
-// Audio helpers
+// Bare http(s) URLs in imported HTML become links or images, leaving existing links and tags alone
+const linkifyHtmlCache = new Map();
 
-export function extractRawAudioSrcs(html) {
-    if (!html) return [];
-    const srcs = [];
-    const re = /<audio\b([^>]*)>/gi;
-    let m;
-    while ((m = re.exec(html)) !== null) {
-        const s = /src=["']([^"']+)["']/i.exec(m[1]);
-        if (s) srcs.push(s[1]);
+export function linkifyHtml(html) {
+    if (!html || !/https?:\/\//i.test(html)) return html;
+    const cached = linkifyHtmlCache.get(html);
+    if (cached !== undefined) return cached;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (!n.parentElement?.closest("a") && /https?:\/\//i.test(n.nodeValue)) nodes.push(n);
     }
-    return srcs;
+    const escape = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    for (const n of nodes) {
+        const span = document.createElement("template");
+        span.innerHTML = escape(n.nodeValue).replace(/https?:\/\/[^\s<>"]+/g, (url) => linkMarkup(url, url));
+        n.replaceWith(span.content);
+    }
+    const result = tpl.innerHTML;
+    linkifyHtmlCache.set(html, result);
+    return result;
 }
+
+export function stripMediaTags(html) {
+    if (!html) return "";
+    return html
+        .replace(/<img\b[^>]*>/gi, "")
+        .replace(/<audio\b[^>]*\/>/gi, "")
+        .replace(/<audio\b[^>]*>[\s\S]*?<\/audio>/gi, "");
+}
+
+export function cardText(card, side) {
+    const value = card[side] ?? "";
+    return card.is_uploaded ? stripHtml(value) : value;
+}
+
+// Audio helpers
 
 export function stripAudioTags(html) {
     if (!html) return "";
@@ -126,7 +158,10 @@ export function stripAudioTags(html) {
 
 export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekable = false }) {
     const [src, setSrc] = useState(null);
-    const [playing, setPlaying] = useState(false);
+    const [ownPlaying, setPlaying] = useState(false);
+    // Autoplay sounding this clip shows here as playing too, and Pause cuts it off
+    const autoPlaying = useSyncExternalStore(subscribeAutoplay, autoplayPath) === path;
+    const playing = ownPlaying || autoPlaying;
     const [loading, setLoading] = useState(false);
     const [failed, setFailed] = useState(false);
     const [duration, setDuration] = useState(0);
@@ -151,6 +186,9 @@ export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekab
         };
     }, [path]);
 
+    const pathRef = useRef(path);
+    pathRef.current = path;
+
     async function loadSrc() {
         if (!path || src || loading) return;
         const ext = (path.split(".").pop() ?? "").toLowerCase();
@@ -161,10 +199,10 @@ export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekab
         setLoading(true);
         setFailed(false);
         try {
-            const b64 = await loggedInvoke("read_audio_b64", { path });
-            // such as recordings from builds whose recorder emitted no data
-            if (b64.length === 0) { setFailed(true); setLoading(false); return; }
-            const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+            const bytes = await readAudioBytes(path);
+            if (pathRef.current !== path) return;
+            // Recordings from builds whose recorder emitted no data are empty
+            if (bytes.length === 0) { setFailed(true); setLoading(false); return; }
             // Played through a blob url, since data uris never reach webkit's media pipeline
             // on Linux while blob urls work everywhere
             const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
@@ -173,6 +211,7 @@ export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekab
             setLoading(false);
         } catch (e) {
             logError("read_audio_b64", e);
+            if (pathRef.current !== path) return;
             setFailed(true);
             setLoading(false);
         }
@@ -187,6 +226,8 @@ export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekab
     }, [src]);
 
     function handleToggle() {
+        stopAutoplay();
+        if (autoPlaying) return;
         if (!src) { wantPlayRef.current = true; loadSrc(); return; }
         const audio = audioRef.current;
         if (!audio) return;
@@ -214,9 +255,11 @@ export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekab
         const up = () => {
             window.removeEventListener("pointermove", move);
             window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", up);
         };
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
     }
 
     if (failed) {
@@ -255,8 +298,11 @@ export function AudioPlayer({ path, style, buttonClassName = "audio-btn", seekab
                     <div className="audio-seek-fill" style={{ width: `${duration ? Math.min(100, (current / duration) * 100) : 0}%` }} />
                 </div>
             )}
+            {seekable && duration > 0 && (
+                <span className="t-rec-time audio-time">{fmtRecTime(Math.floor(current))} / {fmtRecTime(Math.floor(duration))}</span>
+            )}
             <button onClick={handleToggle} disabled={loading} className={buttonClassName}>
-                <span style={{ fontSize: "1.1em" }}>{playing ? "⏸" : "▶"}</span>
+                <span style={{ fontSize: "1.1em" }}><Glyph c={playing ? "⏸" : "▶"} /></span>
                 <span>{loading ? "Loading..." : playing ? "Pause" : "Play"}</span>
             </button>
         </div>
@@ -293,88 +339,89 @@ const answerBlockStyle = {
 // audio buttons do, and only the front and the answer get one
 const frontBackRuleStyle = {
     width: 400,
+    ...(IS_MOBILE && { maxWidth: "100%" }),
     height: 2,
     background: "var(--t-espresso-lt)",
     margin: "16px auto",
 };
 
-export function CardFace({ card, showBack }) {
-    const frontAudioSrcs = extractRawAudioSrcs(card.imported_front);
-    const backAudioSrcs  = extractRawAudioSrcs(card.imported_back);
-    const supportAudioSrcs = extractRawAudioSrcs(card.imported_support);
+const DETAILS_RE = /(<details\b[\s\S]*?<\/details>)/gi;
 
-    // Anki-embedded audio first, then any audio added in the editor
-    const frontAudio = [
-        ...frontAudioSrcs.map((src, i) => <AudioPlayer key={`anki-${i}`} path={src} style={audioStyle} />),
-        ...(card.front_audio ? [<AudioPlayer key="own" path={card.front_audio} style={audioStyle} />] : []),
-    ];
+// Images inside a details dropdown stay in it
+const stripLooseImgs = (html) => (html ?? "").split(DETAILS_RE)
+    .map((part) => /^<details\b/i.test(part) ? part : part.replace(/<img\b[^>]*>/gi, ""))
+    .join("");
+const collapseTagGaps = (html) => html.replace(/>[ \t]*\n\s*</g, "><");
 
-    const backAudio = [
-        ...backAudioSrcs.map((src, i) => <AudioPlayer key={`anki-${i}`} path={src} style={audioStyle} />),
-        ...(card.back_audio ? [<AudioPlayer key="own" path={card.back_audio} style={audioStyle} />] : []),
-    ];
+// One side's images or audio paths, in the order they were added
+export function sideMedia(card, side, kind) {
+    return (card.media ?? []).filter((m) => m.side === side && m.kind === kind).map((m) => m.path);
+}
+
+// With autoplay, every clip on a side plays in turn when that side appears, and flipping cuts
+// the front short so the back starts at once
+export function CardFace({ card, showBack, autoplay = false, layout = DEFAULT_LAYOUT }) {
+    const isHtml = card.is_uploaded;
+    const sides = Object.fromEntries(["front", "back", "support"].map((key) => [key, {
+        text: card[key],
+        images: sideMedia(card, key, "image"),
+        audio: sideMedia(card, key, "audio"),
+    }]));
+    const answer = layout.answer.map((part) => ({ part, ...splitPart("answer", part) }));
+    const frontAudio = layout.front.includes("audio") ? sides.front.audio : [];
+    const answerAudio = answer.filter((p) => p.kind === "audio").flatMap((p) => sides[p.side].audio);
+
+    useEffect(() => {
+        if (!autoplay) return;
+        playInTurn(showBack ? answerAudio : frontAudio);
+        return stopAutoplay;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each card remounts, so autoplay only reruns on flip
+    }, [autoplay, showBack]);
+
+    const field = (text, style) => isHtml
+        ? <div className="card-field" style={{ ...style, fontFamily: "inherit", whiteSpace: "pre-wrap", wordBreak: "break-word" }} onClick={openLinkClick} dangerouslySetInnerHTML={{ __html: linkifyHtml(renderAnkiHtml(collapseTagGaps(stripLooseImgs(stripAudioTags(text)))).trim()) }} />
+        : <div className="card-field" style={{ ...style, whiteSpace: "pre-wrap", wordBreak: "break-word" }}><LinkifiedText text={text} /></div>;
+
+    // Null when the part has nothing to show
+    const renderPart = (side, kind, key, textStyle) => {
+        const media = sides[side];
+        if (kind === "text" && media.text) return <div key={key}>{field(media.text, textStyle)}</div>;
+        if (kind === "images" && media.images.length > 0) return (
+            <Fragment key={key}>{media.images.map((src, i) => <img key={`img-${i}`} src={mediaSrc(src)} alt="" style={imgStyle} />)}</Fragment>
+        );
+        if (kind === "audio" && media.audio.length > 0) return (
+            <div key={key} style={audioWrapStyle}>
+                {media.audio.map((src, i) => <AudioPlayer key={`${i}-${src}`} path={src} style={audioStyle} />)}
+            </div>
+        );
+        return null;
+    };
+
+    // Neighbouring parts of one side share a block, so support keeps its smaller muted ink
+    const blocks = [];
+    for (const { part, side, kind } of answer) {
+        const el = renderPart(side, kind, part, side === "back" ? { fontSize: IS_MOBILE ? 23 : 15, color: "var(--t-text)" } : {});
+        if (!el) continue;
+        const last = blocks[blocks.length - 1];
+        if (last?.side === side) last.els.push(el);
+        else blocks.push({ side, els: [el] });
+    }
+
+    const isBlank = (side) => !sides[side].text && !sides[side].images.length && !sides[side].audio.length;
+    const blank = (side) => <div style={{ fontSize: IS_MOBILE ? 18 : 14, fontStyle: "italic", color: "var(--t-text-3)" }}>{side === "front" ? "No front" : "No back"}</div>;
 
     return (
-        <div style={{ width: "100%" }}>
-            <div style={{ textAlign: "center" }}>
-                {card.imported_front && (
-                    <div style={{ fontSize: 16, fontWeight: 600, color: "var(--t-text)", fontFamily: "inherit" }}
-                        dangerouslySetInnerHTML={{ __html: renderAnkiHtml(stripAudioTags(card.imported_front)) }} />
-                )}
-                {card.front && (
-                    <div style={{ fontSize: 16, fontWeight: 600, whiteSpace: "pre-wrap", wordBreak: "break-word", color: "var(--t-text)", marginTop: card.imported_front ? 8 : 0 }}>
-                        <LinkifiedText text={card.front} />
-                    </div>
-                )}
-            </div>
-
-            {card.front_image && (
-                <img src={mediaSrc(card.front_image)} alt="" style={imgStyle} />
-            )}
-
-            {frontAudio.length > 0 && (
-                <div style={audioWrapStyle}>{frontAudio}</div>
-            )}
+        <div style={{ width: "100%", textAlign: "center" }}>
+            {isBlank("front") && blank("front")}
+            {layout.front.map((kind) => renderPart("front", kind, kind, { fontSize: IS_MOBILE ? 26 : 16, fontWeight: 600, color: "var(--t-text)" }))}
 
             {showBack && (
                 <div style={answerBlockStyle}>
                     <div style={frontBackRuleStyle} />
-                    <div style={{ textAlign: "center" }}>
-                        {card.imported_back && (
-                            <div style={{ fontSize: 15, color: "var(--t-text)", fontFamily: "inherit" }}
-                                dangerouslySetInnerHTML={{ __html: renderAnkiHtml(stripAudioTags(card.imported_back)) }} />
-                        )}
-                        {card.back && (
-                            <div style={{ fontSize: 15, whiteSpace: "pre-wrap", wordBreak: "break-word", color: "var(--t-text)", marginTop: card.imported_back ? 8 : 0 }}>
-                                <LinkifiedText text={card.back} />
-                            </div>
-                        )}
-                        {(card.imported_support || card.support) && (
-                            <div style={{ fontSize: 13, color: "var(--t-text-2)", marginTop: 14, whiteSpace: "pre-wrap" }}>
-                                {card.imported_support && (
-                                    <div dangerouslySetInnerHTML={{ __html: renderAnkiHtml(stripAudioTags(card.imported_support)) }} />
-                                )}
-                                {supportAudioSrcs.length > 0 && (
-                                    <div style={audioWrapStyle}>
-                                        {supportAudioSrcs.map((src, i) => <AudioPlayer key={i} path={src} style={audioStyle} />)}
-                                    </div>
-                                )}
-                                {card.support && (
-                                    <div style={{ marginTop: card.imported_support ? 8 : 0 }}>
-                                        <LinkifiedText text={card.support} />
-                                    </div>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {card.back_image && (
-                        <img src={mediaSrc(card.back_image)} alt="" style={imgStyle} />
-                    )}
-
-                    {backAudio.length > 0 && (
-                        <div style={audioWrapStyle}>{backAudio}</div>
-                    )}
+                    {isBlank("back") && blank("back")}
+                    {blocks.map((b, i) => b.side === "back"
+                        ? <Fragment key={i}>{b.els}</Fragment>
+                        : <div key={i} style={{ fontSize: 13, color: "var(--t-text-2)", marginTop: 14 }}>{b.els}</div>)}
                 </div>
             )}
         </div>

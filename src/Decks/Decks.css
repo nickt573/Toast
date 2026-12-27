@@ -3,25 +3,27 @@
 
 /* The deck list is styled with the other landing lists in App.css */
 .dk-deck-name-input { width: 100%; }
-.dk-deck-plan { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 10px; font-weight: 600; color: var(--t-accent-fg); background: var(--t-accent); border: none; border-radius: var(--t-r-tab); padding: 2px 8px; user-select: none; }
 
 /* The merge and Anki panels extend the landing header so the two read as one band */
-/* The panel is the bottom of the header stack while it is open, so the shadow is its to cast */
-.landing-hdr:has(+ .dk-merge-panel) { box-shadow: none; }
+
 .dk-merge-panel { --hdr-band: color-mix(in srgb, var(--t-blue-bdr) 10%, #fff); padding: 10px var(--t-page-pad); background: var(--hdr-band); display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; position: relative; z-index: 1; box-shadow: var(--t-shadow-hdr); }
 .dk-merge-panel input:not([type="checkbox"]), .dk-merge-panel select { border-color: var(--t-blue-bdr); }
 .dk-merge-panel input:focus, .dk-merge-panel select:focus { border-color: var(--t-accent); }
+.dk-merge-panel input.t-merge-name { border-color: var(--t-border-2); }
 
 /* Anki field mapping, where long decks scroll instead of pushing the panel offscreen */
 .dk-anki-field-scroll { max-height: 38vh; overflow-y: scroll; display: flex; flex-direction: column; gap: 5px; border-bottom: 1px solid var(--t-blue-bdr); }
 /* The header sits outside the scroll box, so it must reserve the same 10px gutter the
    scrollbar takes or its columns drift off the checkboxes */
 .dk-anki-head { display: flex; align-items: center; padding-right: 10px; }
-.dk-anki-row { display: flex; align-items: center; padding: 3px 0; }
+.dk-anki-row { display: flex; align-items: center; padding: 3px 0; position: relative; }
+.dk-anki-row.is-dragging { z-index: 1; background: var(--t-surface); box-shadow: var(--t-shadow); }
+.dk-anki-grip { width: 22px; flex-shrink: 0; text-align: center; font-size: 12px; color: var(--t-text-3); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.dk-anki-row.is-dragging .dk-anki-grip { cursor: grabbing; }
 .dk-anki-row--alt { background: rgba(26, 18, 8, 0.04); }
 .dk-anki-field-info { flex: 1; min-width: 0; }
 .dk-anki-field-name { font-size: 13px; color: var(--t-text); }
-.dk-anki-field-num { color: var(--t-text-3); font-size: 11px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+
 .dk-anki-field-count { color: var(--t-text-3); font-size: 11px; margin-left: 6px; }
 .dk-anki-sample { display: flex; align-items: center; gap: 6px; margin: 3px 0 1px; min-width: 0; }
 .dk-anki-pager { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
@@ -34,6 +36,7 @@
 .dk-anki-sample-media { flex-shrink: 0; font-size: 11px; font-style: italic; color: var(--t-text-3); white-space: nowrap; }
 .dk-anki-check { width: 50px; display: flex; justify-content: center; align-items: center; cursor: pointer; flex-shrink: 0; }
 .dk-anki-check--support { width: 56px; }
+.dk-anki-check input:disabled { opacity: 0.45; cursor: not-allowed; }
 .dk-merge-row { display: flex; gap: 8px; align-items: center; }
 /* min-width: 0 down the flex chain lets a long name truncate inside its box instead of
    shoving the row off screen; the label keeps the base overflow/ellipsis */
@@ -41,48 +44,33 @@
 .dk-merge-row .unit-picker-control, .dk-merge-row .unit-picker-select { width: 100%; min-width: 0; }
 .dk-merge-row .unit-picker-select { justify-content: space-between; }
 .dk-merge-row .unit-picker-select-label { max-width: none; min-width: 0; text-align: left; }
-.dk-merge-swap { flex: none; }
-/* The card order chip fills its row, its label truncating rather than stretching the row */
-.dk-order-select { flex: 1; min-width: 0; }
-.dk-order-select .unit-picker-select { width: 100%; min-width: 0; justify-content: space-between; }
+/* The card order chip is as wide as its choice, its label truncating rather than stretching the row */
+.dk-order-select { min-width: 0; }
+.dk-order-select .unit-picker-select { min-width: 0; justify-content: space-between; }
 .dk-order-select .unit-picker-select-label { max-width: none; min-width: 0; text-align: left; }
 
 .dk-cards-root { display: flex; flex-direction: column; height: 100%; }
-.dk-cards-header { --hdr-band: color-mix(in srgb, var(--t-blue-bdr) 50%, #fff); --hdr-btn: var(--t-blue-btn); display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 var(--t-page-pad); flex-shrink: 0; background: var(--hdr-band); position: relative; z-index: 1; box-shadow: var(--t-shadow-hdr); }
-/* The word bar hands its shadow to the name row below it */
-.dk-cards-header { box-shadow: none; }
-.dk-cards-header h2 { margin: 0; font-family: var(--t-font-head); font-size: var(--t-title-size); font-weight: 750; color: var(--hdr-title-deck); }
-.dk-actions-trigger {
-  width: 28px; height: 28px; padding: 0; border-radius: 50%;
-  display: inline-flex; align-items: center; justify-content: center;
-  font-size: 20px; line-height: 0;
-}
+
 .dk-cards-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 
 .dk-table-pane { flex: 0 0 440px; min-width: 360px; max-width: 52%; border-right: 1px solid var(--t-border-2); display: flex; flex-direction: column; min-height: 0; height: 100%; overflow: hidden; background: var(--t-bg); -webkit-user-select: none; user-select: none; }
 .dk-table-pane input, .dk-table-pane textarea { -webkit-user-select: text; user-select: text; }
 .dk-table-search { flex-shrink: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; background: var(--t-surface-4); }
+.dk-picked-count { margin-right: auto; font-size: 13px; font-weight: 600; color: var(--t-text-2); font-variant-numeric: tabular-nums; user-select: none; }
 .dk-table-search > input { width: 100%; box-sizing: border-box; background: var(--t-surface); }
 /* Search input shares its row with the field-scope toggles, so it shrinks to fit */
 .dk-search-row { display: flex; gap: 6px; align-items: center; }
 .dk-search-row > input { flex: 1; min-width: 110px; box-sizing: border-box; background: var(--t-surface); }
-.dk-dup-label { font-size: 11px; color: var(--t-text-3); align-self: center; margin-right: 2px; }
+/* Every page search box is 28px with 12px text */
+.dk-search-input { height: 28px; font-size: 12px; padding: 4px 10px; }
+
 .dk-search-scope { display: flex; gap: 4px; flex-shrink: 0; }
-.dk-scope-btn { font-size: 11px; padding: 3px 10px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); color: var(--t-btn-fg); cursor: pointer; white-space: nowrap; box-shadow: none; user-select: none; }
-.dk-scope-btn:hover { background: var(--t-btn-h); box-shadow: none; }
+.dk-scope-btn { height: 28px; box-sizing: border-box; font-size: 12px; padding: 3px 10px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); color: var(--t-btn-fg); cursor: pointer; white-space: nowrap; box-shadow: var(--t-key-edge); user-select: none; }
+.dk-scope-btn:hover { background: var(--t-btn-h); box-shadow: var(--t-key-edge); }
 .dk-scope-btn.active,
 .dk-scope-btn.active:hover { background: var(--t-blue-btn); border-color: var(--t-blue-btn); color: var(--t-btn-fg); }
 
 .dk-sort-filter-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.dk-sort-filter-row .dk-date-filter { margin-left: auto; }
-.dk-sort-cycle { display: flex; flex-shrink: 0; }
-.dk-sort-cycle button { font-size: 11px; border: 1px solid var(--t-blue-btn); background: var(--t-blue-btn); color: var(--t-btn-fg); cursor: pointer; box-shadow: none; white-space: nowrap; user-select: none; }
-.dk-sort-cycle button:hover { filter: brightness(1.06); box-shadow: none; }
-.dk-sort-cycle button:active { transform: none; box-shadow: none; }
-.dk-sort-field { padding: 3px 11px; border-radius: var(--t-r-btn) 0 0 var(--t-r-btn); }
-.dk-sort-field:active { background: var(--t-blue-btn); }
-.dk-sort-cycle .dk-sort-dir { padding: 3px 9px; border-radius: 0 var(--t-r-btn) var(--t-r-btn) 0; border-left: none; border-color: var(--t-blue); background: var(--t-blue); font-weight: 700; }
-.dk-sort-cycle .dk-sort-dir:active { background: var(--t-blue); }
 
 .dk-date-filter { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--t-text-2); flex-wrap: nowrap; flex-shrink: 0; }
 .dk-date-filter > span:first-of-type { font-weight: 600; font-size: 11px; }
@@ -91,19 +79,39 @@
    line, so shrink it to fit the row */
 .dk-date-filter input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: 12px; height: 12px; }
 .dk-date-clear { font-size: 13px; line-height: 1; padding: 0 2px; border: none; background: none; box-shadow: none; color: var(--t-text-3); cursor: pointer; }
-.dk-date-clear:hover { background: none; box-shadow: none; color: var(--t-text); }
+.dk-date-clear:hover { background: none; box-shadow: none; color: var(--t-text-2); }
+html:not(.t-mobile) .dk-date-clear { width: 20px; height: 20px; padding: 0; font-size: 15px; }
+html:not(.t-mobile) .dk-date-clear:hover { color: var(--t-red); }
 
-.dk-filter-toggle { font-size: 11px; padding: 3px 8px; border-radius: var(--t-r-btn); flex-shrink: 0; user-select: none; }
+.dk-filter-toggle { font-size: 12px; padding: 4px 11px; border-radius: var(--t-r-btn); flex-shrink: 0; user-select: none; }
 .dk-filter-toggle.active,
 .dk-filter-toggle.active:hover { background: var(--t-blue-btn); border-color: var(--t-blue-btn); color: var(--t-btn-fg); }
+.dk-bulk-actions { margin-left: auto; display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+/* Select mode's count and actions get their own line under the sort row */
+.dk-bulk-row { display: flex; gap: 4px; align-items: center; }
+.dk-bulk-btn { font-size: 12px; padding: 4px 11px; border-radius: var(--t-r-btn); box-shadow: var(--t-key-edge); flex-shrink: 0; }
+.dk-bulk-btn:disabled { filter: none; }
+.dk-select-toggle { font-size: 12px; padding: 4px 11px; border-radius: var(--t-r-btn); flex-shrink: 0; user-select: none; box-shadow: var(--t-key-edge); }
+.dk-select-toggle.active { background: var(--t-confirm); border-color: var(--t-confirm); color: var(--t-accent-fg); }
+.dk-select-toggle.active:hover { background: var(--t-confirm-h); border-color: var(--t-confirm-h); color: var(--t-accent-fg); }
+.dk-card-table col.dk-col-check { width: 34px; }
+.dk-card-table .dk-check-cell { padding: 0; }
+.dk-card-table .dk-check-cell input { margin: 0; vertical-align: middle; pointer-events: none; }
+.dk-card-table th.dk-check-cell input { pointer-events: auto; }
 .dk-filter-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 8px; background: var(--t-bg); border: 1px solid var(--t-border); border-radius: var(--t-r); }
+/* Floats under the filter toggle as a surface popup like the picker menus */
+.dk-filter-popup { position: fixed; z-index: 200; box-sizing: border-box; padding: 10px; background: var(--t-surface); border: none; box-shadow: var(--t-shadow-lg); }
 .dk-filter-bar > span { flex-basis: 100%; height: 0; }
-.dk-filter-btn { font-size: 11px; padding: 3px 11px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); cursor: pointer; color: var(--t-btn-fg); white-space: nowrap; font-family: inherit; font-weight: 600; transition: background var(--t-ease), border-color var(--t-ease); box-shadow: none; user-select: none; }
-.dk-filter-btn:hover { color: var(--t-btn-fg); background: var(--t-btn-h); box-shadow: none; }
+.dk-filter-btn { font-size: 12px; padding: 4px 11px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); cursor: pointer; color: var(--t-btn-fg); white-space: nowrap; font-family: inherit; font-weight: 600; transition: background var(--t-ease), border-color var(--t-ease); box-shadow: var(--t-key-edge); user-select: none; }
+.dk-filter-btn:hover { color: var(--t-btn-fg); background: var(--t-btn-h); box-shadow: var(--t-key-edge); }
 .dk-filter-btn.active,
 .dk-filter-btn.active:hover { background: var(--t-blue-btn); border-color: var(--t-blue-btn); color: var(--t-btn-fg); }
 
-/* The card table uses a native overlay scrollbar, no track and no layout space taken */
+/* The card table hides its native scrollbar and floats its own thumb over the rows */
+.dk-table-wrap { flex: 1; min-height: 0; display: flex; position: relative; }
+.dk-table-scroll::-webkit-scrollbar { display: none; }
+.dk-scroll-thumb { position: absolute; top: 0; right: 2px; width: 7px; border-radius: 4px; background: rgba(26, 18, 8, 0.45); opacity: 0; transition: opacity 250ms ease; touch-action: none; }
+.dk-table-wrap:hover .dk-scroll-thumb, .dk-scroll-thumb.is-active, .dk-scroll-thumb:active { opacity: 1; }
 .dk-table-head { flex-shrink: 0; background: var(--t-surface-4); }
 /* The empty gap below a short card list matches the editor pane on the right, so it reads
    as blank space rather than as the form zone */
@@ -140,9 +148,6 @@
 .dk-card-table tr.is-new-due:hover td,
 .dk-card-table tr.is-review-due:hover td { background: rgba(224, 169, 46, 0.34); }
 
-/* An overdue card is an ordinary due card apart from the day it says it is due */
-.dk-card-table td .dk-overdue { font-weight: 700; color: var(--t-red); }
-
 /* A selected row takes a slate-blue fill that wins over the caramel due tint */
 .dk-card-table tbody tr.selected td,
 .dk-card-table tbody tr.selected:hover td { background: var(--t-blue-bg); color: var(--t-text); border-top-color: var(--t-blue-bdr); border-bottom-color: var(--t-blue-bdr); }
@@ -160,30 +165,53 @@
 /* Previewing swaps the muted editor backdrop for the app background, so the paper card and its shadow stand off it */
 .dk-editor-pane--preview { background: var(--t-bg); }
 .dk-editor-pane textarea, .dk-editor-pane input[type="text"] { background: var(--t-surface); }
-/* File pickers keep the muted fill, named here because the rule above ties with the shared
-   one in App.css and would otherwise win on order */
-.dk-editor-pane input[type="text"].input-readonly { background: var(--dk-pane); }
-.dk-editor-pane input[type="text"].input-readonly.has-file { background: var(--t-file-filled); }
 .dk-editor-none { flex: 1; background: #FEF4EC; color: var(--t-text-3); font-style: italic; padding: 16px; font-size: 13px; }
 .dk-editor-topbar { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
 
 .dk-field { display: flex; flex-direction: column; gap: 4px; }
-.dk-field-divider { height: 1px; background: var(--t-border-2); margin: 4px 0; flex-shrink: 0; }
+.dk-field-divider { height: 1px; background: var(--t-border-2); flex-shrink: 0; }
+/* This form's rows sit 7px apart, so its lines add up to the editor's 12px */
+:is(.dk-new-card, .dk-new-card-fields) > .dk-field-divider { margin: 5px 0; }
+/* Splits the front, the back and support, and the options */
+.dk-field-divider--side { height: 4px; border-radius: 2px; background: var(--t-border-3); }
 .dk-field label { font-size: 11px; font-weight: 700; letter-spacing: 0.02em; color: var(--t-label); }
-.dk-field-uploaded { border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); padding: 9px 11px; font-size: 13px; background: var(--t-bg); line-height: 1.6; color: var(--t-text-2); }
+.dk-anki-editor { white-space: pre-wrap; caret-color: var(--t-text); font-size: 13px; line-height: 1.5; color: var(--t-text); background: var(--t-surface); border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); padding: 5px 9px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.dk-anki-editor:focus { outline: none; border-color: var(--t-accent); box-shadow: 0 0 0 1px var(--t-accent); }
+/* Each side's images and audio, every item deleted on its own */
+.dk-media { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.dk-media-list { display: flex; flex-direction: column; gap: 8px; }
+.dk-media-item { display: flex; flex-direction: row; align-items: center; gap: 8px; min-width: 0; position: relative; }
+/* Play and Delete are one height */
+.dk-media-item button { display: inline-flex; align-items: center; height: 26px; }
+.dk-media-item.is-dragging { z-index: 1; }
+.dk-media-item.is-dragging .dk-media-grip { cursor: grabbing; }
+.dk-media-thumb { max-width: 160px; max-height: 80px; object-fit: contain; border-radius: var(--t-r-input); }
+.dk-media-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* Record and Stop wear the notebook recorder's red, Pause its amber and Resume its blue */
+.dk-media button.dk-rec-btn, .dk-media button.dk-rec-btn:hover { background: var(--t-red); border-color: var(--t-red); color: var(--t-btn-fg); }
+.dk-media button.dk-rec-btn.pause, .dk-media button.dk-rec-btn.pause:hover { background: var(--t-amber); border-color: var(--t-amber); color: var(--t-accent-fg); }
+.dk-media button.dk-rec-btn.resume, .dk-media button.dk-rec-btn.resume:hover { background: var(--t-blue); border-color: var(--t-blue); color: var(--t-btn-fg); }
+.dk-media button.dk-rec-btn:hover { filter: brightness(0.92); }
+/* The creator panel fills every button, so delete confirms and players are restored here */
+.dk-media button.danger { background: var(--t-red); border-color: var(--t-red); color: var(--t-accent-fg); }
+.dk-media button.danger:hover { background: var(--t-red-h); border-color: var(--t-red-h); color: var(--t-accent-fg); }
+.dk-media button.audio-btn { background: var(--t-surface); border-color: var(--t-border-2); color: var(--t-text-2); }
+.dk-media button.audio-btn:hover { background: var(--t-surface); border-color: var(--t-text-3); color: var(--t-text-2); filter: brightness(0.98); }
 .dk-field-row { display: flex; align-items: center; gap: 4px; }
 /* Each check group is snug internally, with generous space between the two groups */
 .dk-field-checks { gap: 20px; }
 .dk-field-row label { font-size: 13px; color: var(--t-text-2); }
-.dk-file-row { display: flex; gap: 6px; align-items: center; }
-/* Fill comes from the read-only input rule, the same as every other file picker */
-.dk-file-row input[type="text"] { flex: 1; font-size: 12px; }
 .dk-editor-actions { display: flex; gap: 8px; padding-top: 12px; flex-shrink: 0; align-items: center; flex-wrap: wrap; }
-.dk-card-log { font-size: 11px; color: var(--t-text-3); padding: 8px 10px; margin-top: 2px; background: var(--t-surface); border: 1px solid var(--t-border-2); border-radius: var(--t-r-btn); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.dk-log-last { margin-left: auto; white-space: nowrap; }
-.dk-log-new    { color: #6BA6CE;  font-weight: 700; }   /* sky blue, apart from the deck slate */
-.dk-log-review { color: var(--t-review); font-weight: 700; }
+.dk-card-log { flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 0.35em; row-gap: 2px; padding: 10px 0; border-top: 1px solid var(--t-border-2); border-bottom: 1px solid var(--t-border-2); font-size: 13px; line-height: 1.45; color: var(--t-text-2); }
+.dk-card-log b { font-weight: 700; color: var(--log-c); font-variant-numeric: tabular-nums; }
+.dk-card-log > b:first-child { flex-basis: 100%; text-align: center; }
+.dk-card-log--new { --log-c: var(--t-new); }
+.dk-card-log--review { --log-c: var(--t-green); }
 .dk-priority-star { color: #D9A521; font-size: 12px; line-height: 1; }
+/* Marks a deck linked to a plan */
+.dk-plan-star { color: var(--t-plan-h); margin-right: 8px; vertical-align: -3px; }
+/* The menu opens rightward from the star and drops the deck name's heading type */
+.dk-plan-star .t-summary-menu { left: 0; right: auto; font-family: var(--t-font-body); font-weight: 600; letter-spacing: normal; background: var(--t-plan-h); color: var(--t-accent-fg); }
 /* A hidden copy of the marks on the left balances the real ones on the right, so the date
    stays centred while the marks trail at a fixed gap */
 .dk-due-cell { display: flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; }
@@ -194,9 +222,13 @@
 /* Anki import tab on cards */
 .dk-uploaded-badge { font-size: 11px; background: var(--t-blue); color: var(--t-accent-fg); border: none; border-radius: var(--t-r-tab); padding: 2px 8px; font-weight: 600; user-select: none; }
 
-/* Capped at half the pane and scrollable, since the textareas are user-resizable and a
-   grown form would otherwise push its Add Card button off the bottom */
+/* Capped at half the pane and scrollable, since the textareas are user-resizable */
 .dk-new-card-dark { background: var(--t-surface-2); border-top: none; flex-shrink: 0; max-height: 50%; overflow-y: scroll; }
+/* On desktop only the fields scroll, so the Create bar spans the whole pane under them */
+html:not(.t-mobile) :is(.dk-new-card-dark, .nb-cc-view--form) { display: flex; flex-direction: column; overflow: hidden; }
+html:not(.t-mobile) .dk-new-card { flex: 1 1 auto; min-height: 0; gap: 0; padding: 0; }
+.dk-new-card-fields { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 10px 4px 10px 14px; overflow-y: scroll; }
+html:not(.t-mobile) .dk-new-card-bar { position: static; flex-shrink: 0; margin: 0; }
 /* The form styling hangs on the form itself, not the deck's wrapper, so the notebook's copy
    wears it too and the two creators stay identical */
 .dk-new-card { background: transparent; border-top: none; }
@@ -207,39 +239,37 @@
 .dk-new-card textarea::placeholder { color: var(--t-placeholder); }
 .dk-new-card label { color: var(--t-text-2); }
 .dk-new-card button { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); }
-.dk-new-card button:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); box-shadow: none; }
-.dk-new-card button.primary { background: var(--t-accent); border-color: var(--t-accent); color: var(--t-accent-fg); }
-.dk-new-card button.primary:hover { background: var(--t-accent-h); border-color: var(--t-accent-h); }
-/* Empty file picker matches the panel backdrop, outranks the input rule above */
-.dk-new-card input.input-readonly { background: var(--t-surface-2); }
-/* Both creator panels sit on a deeper backdrop than the editor pane, so a filled picker can
-   go deeper too and still read as the same step up */
-.dk-new-card input.input-readonly.has-file { background: var(--t-file-filled-deep); border-color: var(--t-border-3); }
+.dk-new-card button:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); box-shadow: var(--t-key-edge); }
+/* The creator's blanket button fill would otherwise turn Create from confirm gold to brown */
+.dk-new-card button.primary { background: var(--t-confirm); border-color: var(--t-confirm); color: var(--t-accent-fg); }
+.dk-new-card button.primary:hover { background: var(--t-confirm-h); border-color: var(--t-confirm-h); color: var(--t-accent-fg); }
+/* Each side's text, images and audio sit apart the way the editor's fields do */
+.dk-new-card-section { display: flex; flex-direction: column; gap: 12px; }
+/* Media rows hold a stack, so their label sits at the top beside the first line */
+.dk-new-card-row:has(> .dk-media) { align-items: flex-start; }
+.dk-new-card-row:has(> .dk-media) > label { line-height: 26px; }
+/* Wide enough for Support Images, so every field in the creator starts on one line */
+.dk-new-card .dk-new-card-row > label { min-width: 96px; }
 
-.dk-creator-mode-btn { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 12px; font-weight: 600; padding: 5px 12px; white-space: nowrap; border-radius: var(--t-r-btn); background: var(--t-btn); border: 1px solid var(--t-btn); color: var(--t-btn-fg); box-shadow: none; cursor: pointer; }
-.dk-creator-mode-btn:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); color: var(--t-btn-fg); box-shadow: none; }
+.dk-creator-mode-btn { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 12px; font-weight: 600; padding: 5px 12px; white-space: nowrap; border-radius: var(--t-r-btn); background: var(--t-btn); border: 1px solid var(--t-btn); color: var(--t-btn-fg); box-shadow: var(--t-key-edge); cursor: pointer; }
+.dk-creator-mode-btn:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); color: var(--t-btn-fg); box-shadow: var(--t-key-edge); }
 .dk-creator-mode-icon { display: inline-flex; align-items: center; }
 .dk-creator-mode-btn .nb-search-glass { margin: 0; vertical-align: 0; }
 .dk-card-search-box { border: 1px solid var(--t-border); }
 .dk-card-search-more { padding: 8px 4px; font-size: 12px; color: var(--t-text-3); font-style: normal; transform: skewX(-11deg); transform-origin: 0 50%; }
 
 .dk-preview { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px 0; }
-.dk-preview-card { width: 100%; max-width: 480px; min-height: 120px; border: none; border-radius: var(--t-r); padding: 20px 24px; background: var(--t-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; word-break: break-word; overflow-wrap: break-word; box-shadow: var(--t-shadow); }
-.dk-preview-label { font-size: 11px; font-weight: 600; color: var(--t-label); }
+.dk-preview-card { width: 100%; max-width: 480px; min-height: 120px; border: none; border-radius: var(--t-r); padding: 20px 24px; background: var(--t-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; word-break: break-word; overflow-wrap: break-word; box-shadow: var(--t-under) var(--t-under-c); }
+.dk-preview-label { font-size: 15px; font-weight: 700; color: var(--t-label); }
 
-.dk-actions-menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--t-surface); border-radius: var(--t-r); box-shadow: var(--t-shadow-lg); z-index: 50; min-width: 150px; display: flex; flex-direction: column; overflow: hidden; }
-/* Square so hover highlights sit flush inside the menu container, whose own radius clips
-   the outer corners */
-.dk-menu-item { padding: 9px 14px; font-size: 13px; background: none; border: none; border-radius: 0; cursor: pointer; text-align: left; width: 100%; color: var(--t-text); box-shadow: none; }
-.dk-menu-item:hover { background: var(--t-surface-2); color: var(--t-text); box-shadow: none; }
-.dk-menu-item--go { display: flex; align-items: center; gap: 5px; }
-.dk-menu-item--go .t-open-arrow { color: inherit; }
-/* Outranks the global danger fill, flat like its siblings with a red tint on hover only */
-.dk-actions-menu .dk-menu-item.danger { background: none; border: none; border-radius: 0; color: var(--t-red); }
-.dk-actions-menu .dk-menu-item.danger:hover { background: var(--t-red-bg); color: var(--t-red); }
-
-/* Takes over the header's shadow while it is up, the way the merge panel does, so the page
-   keeps one edge casting onto it rather than two stacked lines */
-.dk-confirm-bar { display: flex; align-items: center; gap: 10px; padding: 8px var(--t-page-pad); background: var(--t-red-bg); font-size: 13px; color: var(--t-red); flex-shrink: 0; font-style: italic; position: relative; z-index: 1; box-shadow: var(--t-shadow-hdr); }
-/* The confirm bar carries the shadow, so the header drops its own to avoid a double line */
-.detail-title-band--deck:has(+ .dk-confirm-bar) { box-shadow: none; }
+/* Card layout popup, one draggable chip row per side */
+/* Sized to the six-chip back and support row, so chips never wrap and break the drag */
+.hp-popup.dk-layout-popup { width: max-content; max-width: calc(100vw - 32px); }
+.dk-layout-rows { display: flex; flex-direction: column; gap: 12px; }
+.dk-layout-row { display: flex; align-items: center; gap: 12px; }
+.dk-layout-side { width: 104px; flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--t-label); }
+.dk-layout-chips { display: flex; gap: 6px; }
+.dk-layout-chip { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px 5px 8px; -webkit-user-drag: none; border-radius: var(--t-r-btn); background: var(--t-blue-btn); color: var(--t-btn-fg); font-size: 12px; font-weight: 600; white-space: nowrap; cursor: grab; user-select: none; touch-action: none; box-shadow: var(--t-key-edge); }
+.dk-layout-chip:hover { filter: brightness(0.92); }
+.dk-layout-grip { font-size: 11px; opacity: 0.6; }
+.dk-layout-chip.is-dragging { z-index: 1; cursor: grabbing; filter: brightness(0.88); box-shadow: var(--t-key-edge), var(--t-shadow); }
