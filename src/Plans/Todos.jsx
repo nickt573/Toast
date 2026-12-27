@@ -1,27 +1,52 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { loggedInvoke, logError } from "../logger";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { computeFrequency, maskToArray, computeCategory, maskToCategories, FrequencyPicker, CategoryPicker, CategoryPills } from "./PlanUtils";
-import { ConfirmDelete, GroupTypeBadge } from "../UIUtils";
+import { once } from "../once";
+import { openLink } from "../links";
+import { NAME_MAX, capOrder, cleanName } from "../limits";
+import { computeFrequency, maskToArray, computeCategory, maskToCategories, FrequencyPicker, CategoryPicker, ItemCategories, todoDays } from "./PlanUtils";
+import { ConfirmDelete, GroupTypeBadge, CardMenu, sheetOnMobile, showWhole } from "../UIUtils";
+import UnitPicker from "../UnitPicker";
+import { IS_MOBILE } from "../platform";
+import Glyph from "../mobile/Glyph";
+import { useMobileBack } from "../mobile/backStack";
+import AttachDrop from "../mobile/AttachDrop";
+import { cutText } from "../mobile/cutText";
 
-export default function Todos({ todo, dimmed, setToast, refresh, onNavigateToGroup, planResources, allGroups, planName }) {
+const TODO_ASK = "The todo will be deleted. Its past stats are kept. Delete?";
+
+export default function Todos({ todo, dimmed, setToast, refresh, onNavigateToGroup, planResources, allGroups, todoCount }) {
     const [editing, setEditing] = useState(false);
+    useMobileBack(editing, cancelEdit);
     const [text, setText] = useState(todo.text);
     const [orderNum, setOrderNum] = useState(todo.position ?? "");
     const [frequency, setFrequency] = useState(() => maskToArray(todo.frequency ?? 127));
     const [categoryMap, setCategoryMap] = useState(() => maskToCategories(todo.category ?? 64));
+    const [variantId, setVariantId] = useState(todo.variant_id ?? null);
     const [linkedGroups, setLinkedGroups] = useState([]);
     const [linkedResources, setLinkedResources] = useState([]);
     const [selectedGroupIds, setSelectedGroupIds] = useState([]);
     const [selectedResourceIds, setSelectedResourceIds] = useState([]);
 
     // Reload whenever the plan's resources/groups change so linked pills update live, no leave/return needed.
-    useEffect(() => { loadLinks(); }, [planResources, allGroups]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloads only when the plan's lists change, reading editing fresh
+    useEffect(() => { loadLinks(editing); }, [planResources, allGroups]);
 
     // The backend clamps and shifts order numbers, show the value it settled on
     useEffect(() => { setOrderNum(todo.position ?? ""); }, [todo.position]);
 
-    async function loadLinks() {
+    // A deleted category clears its bit on the server, so the form follows instead of saving it back
+    const savedCategory = useRef(todo.category);
+    useEffect(() => {
+        const gone = (savedCategory.current ?? 0) & ~(todo.category ?? 64);
+        savedCategory.current = todo.category;
+        setCategoryMap(prev => editing
+            ? Object.fromEntries(Object.entries(prev).filter(([bit]) => !(gone & Number(bit))))
+            : maskToCategories(todo.category ?? 64));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the saved mask, reading editing fresh
+    }, [todo.category]);
+
+    // keepDraft leaves an open edit's unsaved ticks, dropping only ones whose item is gone
+    async function loadLinks(keepDraft = false) {
         try {
             const [g, r] = await Promise.all([
                 loggedInvoke("get_todo_groups", { todoId: todo.id }),
@@ -29,9 +54,26 @@ export default function Todos({ todo, dimmed, setToast, refresh, onNavigateToGro
             ]);
             setLinkedGroups(g);
             setLinkedResources(r);
+            if (keepDraft) {
+                setSelectedGroupIds(prev => prev.filter(id => allGroups.some(x => x.id === id)));
+                setSelectedResourceIds(prev => prev.filter(id => planResources.some(x => x.id === id)));
+                return;
+            }
             setSelectedGroupIds(g.map(g => g.id));
             setSelectedResourceIds(r.map(r => r.id));
         } catch (e) { logError("catch", e); }
+    }
+
+    // Cancel drops the draft so the next Edit starts from what is saved
+    function cancelEdit() {
+        setText(todo.text);
+        setOrderNum(todo.position ?? "");
+        setFrequency(maskToArray(todo.frequency ?? 127));
+        setCategoryMap(maskToCategories(todo.category ?? 64));
+        setVariantId(todo.variant_id ?? null);
+        setSelectedGroupIds(linkedGroups.map(g => g.id));
+        setSelectedResourceIds(linkedResources.map(r => r.id));
+        setEditing(false);
     }
 
     function toggleFrequency(i) {
@@ -47,116 +89,70 @@ export default function Todos({ todo, dimmed, setToast, refresh, onNavigateToGro
         setSelectedResourceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
     }
 
-    async function updateTodo() {
-        if (!text.trim()) { setToast("Todo description cannot be empty.", "warn"); return; }
+    const updateTodo = () => once(async () => {
+        if (!cleanName(text)) { setToast("Enter a description for the todo.", "warn"); return; }
         const category = computeCategory(categoryMap);
-        if (category === 0) { setToast("Please select at least one category.", "warn"); return; }
+        if (category === 0) { setToast("Select at least one category.", "warn"); return; }
+        // A blank order keeps the todo where it is
+        const order = orderNum === "" ? todo.position : Math.max(1, Number(orderNum));
         try {
             await loggedInvoke("update_todo", { todo: {
                 id: todo.id, plan_id: todo.plan_id, text: text.trim(),
                 is_done: todo.is_done, is_disabled: todo.is_disabled,
-                frequency: computeFrequency(frequency), category,
+                frequency: computeFrequency(frequency), category, variant_id: variantId,
             }});
             await Promise.all([
                 loggedInvoke("set_todo_groups", { todoId: todo.id, groupIds: selectedGroupIds }),
                 loggedInvoke("set_todo_resources", { todoId: todo.id, resourceIds: selectedResourceIds }),
             ]);
-            const parsed = parseInt(orderNum, 10);
-            await loggedInvoke("set_todo_position", { todoId: todo.id, position: Number.isNaN(parsed) ? null : parsed });
+            await loggedInvoke("set_todo_position", { todoId: todo.id, position: order });
             await loadLinks();
             await refresh();
             setToast("Todo updated.");
             setEditing(false);
-        } catch (err) { logError("catch", err); setToast("Failed to update todo.", "error"); }
-    }
+        } catch (err) { logError("catch", err); setToast("Couldn't update that todo.", "error"); }
+    });
 
-    async function deleteTodo() {
+    const deleteTodo = () => once(async () => {
         try {
             await loggedInvoke("delete_todo", { id: todo.id });
             await refresh();
             setToast("Todo deleted.");
-        } catch (err) { logError("catch", err); setToast("Failed to delete todo.", "error"); }
-    }
+        } catch (err) { logError("catch", err); setToast("Couldn't delete that todo.", "error"); }
+    });
 
-    if (!editing) {
-        return (
-            <div className="plan-todo-row" style={{ opacity: dimmed ? 0.5 : 1 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
-                    <div style={{ flex: 1, fontSize: 22, fontWeight: 700, color: "var(--t-title)", display: "flex", alignItems: "center", gap: 8 }}>
-                        {todo.text}
-                    </div>
+    const editButtons = (
+        <div className="plan-todo-bar">
+            <button className="primary" onClick={updateTodo}>Save</button>
+            <button onClick={cancelEdit}>Cancel</button>
+        </div>
+    );
 
-                    <div style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
-                        <button onClick={() => setEditing(true)}>Edit</button>
-                        <ConfirmDelete onConfirm={deleteTodo} small />
-                    </div>
-                </div>
-
-                <div className="todo-section">
-                    <div className="todo-section-label">Categories</div>
-                    <div className="todo-section-pills">
-                        <CategoryPills mask={todo.category} />
-                    </div>
-                </div>
-
-                {(linkedGroups.length > 0 || linkedResources.length > 0) && (
-                    <div className="todo-section">
-                        <div className="todo-section-label">Resources / Decks / Notebooks</div>
-                        <div className="todo-section-pills">
-                            {linkedResources.map(r => (
-                                <span key={r.id}
-                                    onClick={() => r.url && openUrl(r.url.startsWith("http") ? r.url : `https://${r.url}`)}
-                                    className={`pill pill-clay${r.url ? " pill-clickable" : ""}`}>
-                                    {r.name}{r.url && <span style={{ opacity: 0.55, marginLeft: 2, fontSize: 9 }}>↗</span>}
-                                </span>
-                            ))}
-                            {linkedGroups.map(g => (
-                                <span key={g.id}
-                                    onClick={() => onNavigateToGroup(g, { menu: "plans", label: "Plans" })}
-                                    className={`pill ${g.group_type === "notebook" ? "pill-plum" : "pill-blue"} pill-clickable`}>
-                                    {g.name}
-                                    <GroupTypeBadge type={g.group_type} />
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                {(() => {
-                    const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
-                        .filter((_, i) => (todo.frequency & (1 << i)) !== 0)
-                        .join(" · ");
-                    return days && <div style={{ marginTop: 8, fontSize: 10, color: "var(--t-text-3)" }}>{days}</div>;
-                })()}
-            </div>
-        );
-    }
-
-    return (
-        <div className="plan-todo-edit">
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    const editSheet = editing && sheetOnMobile(
+        <div className="plan-todo-edit" ref={IS_MOBILE ? undefined : showWhole}>
+            <div className={IS_MOBILE ? undefined : "plan-todo-fields"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div>
                     <div style={{ fontSize: 12, marginBottom: 4 }}>Order</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <input type="number" min="1" step="1" value={orderNum}
-                            onChange={(e) => setOrderNum(e.target.value)}
-                            placeholder="None" style={{ width: 70 }} />
-                        <span style={{ fontSize: 11, color: "var(--t-text-3)", fontStyle: "italic" }}>
-                            Numbered todos are listed first and the rest follow alphabetically.
-                        </span>
-                    </div>
+                    <input type="number" min="1" max={todoCount} step="1" value={orderNum}
+                        onChange={(e) => setOrderNum(capOrder(e.target.value, todoCount, setToast))}
+                        style={{ width: 70 }} />
                 </div>
 
                 <div>
                     <div style={{ fontSize: 12, marginBottom: 4 }}>Description</div>
-                    <input value={text} onChange={(e) => setText(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === "Enter") updateTodo(); if (e.key === "Escape") setEditing(false); }}
-                        style={{ fontSize: 14, width: "100%", boxSizing: "border-box" }} />
+                    <input maxLength={NAME_MAX} value={text} onChange={(e) => setText(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") updateTodo(); if (e.key === "Escape") cancelEdit(); }}
+                        style={{ width: "100%", boxSizing: "border-box" }} />
                 </div>
 
                 <div>
-                    <div style={{ fontSize: 12, marginBottom: 2 }}>Categories</div>
-                    <CategoryPicker categoryMap={categoryMap} onChange={toggleCategory} />
+                    <div style={{ fontSize: 12, marginBottom: 2 }}>Unit (optional)</div>
+                    <UnitPicker planId={todo.plan_id} unitOnly variantId={variantId} setToast={setToast}
+                        onChange={({ variantId }) => setVariantId(variantId)} />
+                </div>
+
+                <div>
+                    <CategoryPicker label="Categories" labelStyle={{ fontSize: 12, marginBottom: 2 }} categoryMap={categoryMap} onChange={toggleCategory} planId={todo.plan_id} />
                 </div>
 
                 {planResources && planResources.length > 0 && (
@@ -199,11 +195,75 @@ export default function Todos({ todo, dimmed, setToast, refresh, onNavigateToGro
                     <FrequencyPicker frequency={frequency} onChange={toggleFrequency} />
                 </div>
 
-                <div style={{ display: "flex", gap: "8px" }}>
-                    <button className="primary" onClick={updateTodo}>Save</button>
-                    <button onClick={() => setEditing(false)}>Cancel</button>
-                </div>
+                {IS_MOBILE && editButtons}
             </div>
-        </div>
+            {!IS_MOBILE && editButtons}
+        </div>,
+        { title: "Edit Todo", className: "m-sheet--form", onClose: cancelEdit }
     );
+
+    if (!editing || IS_MOBILE) {
+        const days = todoDays(todo.frequency, IS_MOBILE ? "Every day" : undefined) || "No days";
+        return (
+            <div className="plan-todo-row" style={{ opacity: dimmed ? 0.5 : 1 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
+                    <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", fontSize: "var(--t-item-name-size)", fontFamily: "var(--t-font-title)", fontWeight: 800, letterSpacing: "-0.01em", color: "var(--t-title)" }}>
+                        {cutText(todo.text, 160)}
+                    </div>
+
+                    <div className={IS_MOBILE ? undefined : "plan-todo-actions"} style={{ display: "flex", gap: "8px", flexShrink: 0 }}>
+                        {IS_MOBILE ? (
+                            <CardMenu tone="todo" title={todo.text} items={[
+                                { label: "Edit", onClick: () => setEditing(true) },
+                                { label: "Delete", danger: true, confirm: TODO_ASK, onClick: deleteTodo },
+                            ]} />
+                        ) : (
+                            <>
+                                <button onClick={() => setEditing(true)}>Edit</button>
+                                <ConfirmDelete name={todo.text} ask={TODO_ASK} onConfirm={deleteTodo} />
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                <ItemCategories mask={todo.category} planId={todo.plan_id} />
+                {IS_MOBILE && (
+                    <div className="todo-section-row">
+                        {days && <div className="m-todo-days">{days}</div>}
+                        <AttachDrop resources={linkedResources} groups={linkedGroups}
+                            onResource={r => openLink(r.url)}
+                            groupHandler={g => () => onNavigateToGroup(g, { menu: "plans", label: "Plans" })} />
+                    </div>
+                )}
+
+                {!IS_MOBILE && (linkedGroups.length > 0 || linkedResources.length > 0) && (
+                    <div className="todo-section">
+                        <div className="todo-section-label">Resources / Decks / Notebooks</div>
+                        <div className="todo-section-pills">
+                            {linkedResources.map(r => (
+                                <span key={r.id}
+                                    onClick={() => r.url && openLink(r.url)}
+                                    className={`pill pill-clay${r.url ? " pill-clickable" : ""}`}>
+                                    <span className={IS_MOBILE ? "m-pill-name" : "t-pill-name"} title={IS_MOBILE ? undefined : r.name}>{r.name}</span>{r.url && <span style={{ opacity: 0.55, marginLeft: 2, fontSize: 9 }}><Glyph c="↗" /></span>}
+                                </span>
+                            ))}
+                            {linkedGroups.map(g => (
+                                <span key={g.id}
+                                    onClick={() => onNavigateToGroup(g, { menu: "plans", label: "Plans" })}
+                                    className={`pill ${g.group_type === "notebook" ? "pill-plum" : "pill-blue"} pill-clickable`}>
+                                    <span className={IS_MOBILE ? "m-pill-name" : "t-pill-name"} title={IS_MOBILE ? undefined : g.name}>{g.name}</span>
+                                    <GroupTypeBadge type={g.group_type} />
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {!IS_MOBILE && days && <div className="t-todo-days">{days}</div>}
+                {IS_MOBILE && editSheet}
+            </div>
+        );
+    }
+
+    return editSheet;
 }

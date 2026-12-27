@@ -2,100 +2,115 @@
 
 .plan-srs-row {
   --t-stripe: var(--t-blue-stripe); --t-stripe-hi: var(--t-blue-lt);
-  padding: 12px var(--t-stripe-gutter) 12px 14px; margin-bottom: var(--t-list-gap);
+  padding: 12px 16px 10px var(--t-stripe-gutter); margin-bottom: var(--t-list-gap);
   display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas: "name counts" "name actions";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name actions" "queue queue";
   align-items: center;
-  column-gap: 8px; row-gap: 8px;
+  column-gap: 10px;
 }
-/* Settings and remove-confirm push the panel to a full-width second line so the name keeps
-   the whole top row inline with the counts instead of truncating early */
-.plan-srs-row.editing, .plan-srs-row.removing {
-  grid-template-areas: "name counts" "actions actions";
-  align-items: start;
-}
-.plan-srs-row.removing { grid-template-areas: "name counts" "actions actions" "sub sub"; }
-.plan-srs-name-wrap { grid-area: name; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.plan-srs-name { min-width: 0; font-weight: 700; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t-title); }
-.plan-srs-counts { grid-area: counts; justify-self: end; display: flex; gap: 6px; }
-.plan-srs-actions { grid-area: actions; justify-self: end; display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
-.plan-srs-row.editing .plan-srs-actions, .plan-srs-row.removing .plan-srs-actions { justify-self: stretch; }
-.plan-srs-confirm-sub { grid-area: sub; }
-.plan-srs-tip-wrap { display: inline-flex; align-items: center; gap: 2px; }
-/* Settings and remove-confirm expand inline, to the left of the action buttons */
-.plan-srs-settings { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-right: auto; }
+.plan-srs-row.editing { grid-template-areas: "name name" "settings settings"; }
+/* A long name wraps with its arrow in the text, like a resource's */
+.plan-srs-name-wrap { grid-area: name; min-width: 0; }
+/* A deck's Categories section spans the card under the name, so it runs under the buttons */
+.plan-srs-row:not(.editing):has(> .todo-section) { grid-template-areas: "name actions" "cats cats" "queue queue"; }
+.plan-srs-row > .todo-section { grid-area: cats; margin-bottom: 8px; }
+.plan-srs-name-wrap .t-open-arrow { vertical-align: 3px; }
+.plan-srs-name { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; font-size: var(--t-item-name-size); overflow-wrap: anywhere; color: var(--t-title); }
+/* Centred on the name's first line like the deck buttons */
+.plan-todo-actions { min-height: calc(var(--t-item-name-size) * 1.5); align-items: center; }
+.plan-srs-actions { grid-area: actions; justify-self: end; align-self: start; min-height: calc(var(--t-item-name-size) * 1.5); display: flex; gap: 8px; align-items: center; }
+/* Counts and queue controls share one line, the controls dropping beneath only when the counts run long */
+.plan-srs-queue-line { grid-area: queue; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 8px; row-gap: 8px; }
+.plan-srs-counts { flex: 1 1 0; min-width: 0; }
+/* The deck row's Apply swaps the shared Apply color for Edit's mauve, see button.primary.apply in App.css */
+button.primary.apply.plan-srs-apply { --apply-bg: var(--t-btn); --apply-bg-h: var(--t-btn-h); }
+.plan-srs-queue-tip { display: inline-flex; }
+.plan-srs-settings { grid-area: settings; margin-top: 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plan-srs-settings-cats { flex: 1 1 100%; min-width: 0; }
+.plan-srs-edit-actions { margin-left: auto; display: flex; gap: 8px; }
 .plan-srs-settings-label { font-size: 12px; display: flex; align-items: center; gap: 4px; }
 /* 28px matches button height so opening settings doesn't grow the actions row */
-.plan-srs-settings-input { width: 60px; margin-left: 6px; height: 28px; padding-top: 0; padding-bottom: 0; }
-/* The remove choices sit at the left of the row, like settings does, so the standing
-   Trim/Fill/Settings/Cancel buttons keep their place on the right */
-.plan-srs-confirm-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-right: auto; }
-.plan-srs-confirm-sub { font-size: 12px; color: var(--t-text-3); margin-top: 8px; font-style: italic; }
+.plan-srs-settings-input { width: 72px; margin-left: 6px; height: 28px; padding-top: 0; padding-bottom: 0; }
 
 /* SRS add form: carries the deck-family stripes like its clay/yellow siblings */
-.plan-srs-add { --t-stripe: var(--t-blue-stripe); --t-stripe-hi: var(--t-blue-lt); padding: 12px var(--t-stripe-gutter) 12px 12px; margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
-/* One line, same layout as .plan-srs-settings on existing decks */
-.plan-srs-settings-fields { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* The link popup keeps its three settings on one line under a full width deck picker */
+.plan-srs-settings-fields { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.plan-srs-settings-fields .plan-srs-settings-label { gap: 3px; }
+.plan-srs-settings-fields .plan-srs-settings-input { width: 72px; margin-left: 2px; }
+.plan-srs-link-select { min-width: 0; }
+.plan-srs-link-select .unit-picker-control { flex: 1; min-width: 0; }
+.plan-srs-link-select .unit-picker-select { flex: 1; min-width: 0; }
+.plan-srs-link-select .unit-picker-select-label { flex: 1; max-width: none; min-width: 0; text-align: left; }
 
-.plan-resource-row { --t-stripe: var(--t-clay-stripe); --t-stripe-hi: var(--t-clay-lt); padding: 12px var(--t-stripe-gutter) 12px 14px; margin-bottom: var(--t-list-gap); }
+.plan-resource-row { --t-stripe: var(--t-clay-stripe); --t-stripe-hi: var(--t-clay-lt); padding: 12px 14px 10px var(--t-stripe-gutter); margin-bottom: var(--t-list-gap); }
 .plan-resource-edit-form { display: flex; flex-direction: column; gap: 6px; }
-.plan-resource-edit-actions { display: flex; gap: 6px; }
+.plan-resource-edit-actions { display: flex; gap: 8px; justify-content: flex-end; }
 /* Column so a long description runs the full width under the actions before wrapping,
    the same way the todo bar's category pills flow beneath its buttons */
 .plan-resource-view { display: flex; flex-direction: column; }
 .plan-resource-head { display: flex; align-items: flex-start; gap: 8px; }
-.plan-resource-heading { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.plan-resource-name { font-weight: 700; font-size: 18px; color: var(--t-title); }
+.plan-resource-heading { flex: 1; min-width: 0; }
+.plan-resource-name { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; font-size: var(--t-item-name-size); color: var(--t-title); overflow-wrap: anywhere; }
 /* Raw URLs stay hidden behind a compact arrow */
-/* Only the nudge off the baseline it shares with the name, the mark itself is .t-open-arrow */
-.plan-resource-url { margin-top: 2px; }
-.plan-resource-notes { font-size: 12px; color: var(--t-text-2); margin-top: 4px; }
-.plan-resource-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.plan-resource-url { vertical-align: 3px; }
+.plan-resource-heading .st-resource-card-type { vertical-align: 0.25em; }
+.plan-resource-notes { overflow-wrap: anywhere; font-size: 12px; color: var(--t-text-2); margin-top: 4px; white-space: pre-wrap; line-height: 1.5; }
+.plan-resource-actions { display: flex; gap: 8px; flex-shrink: 0; }
+/* On the line the todo and deck buttons keep */
+html:not(.t-mobile) .plan-resource-row { padding-right: 16px; }
+html:not(.t-mobile) .plan-resource-actions { min-height: calc(var(--t-item-name-size) * 1.5); align-items: center; }
 .todo-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.todo-search-input { font-size: 11px; padding: 3px 9px; border-radius: var(--t-r-btn); min-width: 0; width: 150px; }
+.todo-search-input { font-size: 12px; padding: 4px 10px; border-radius: var(--t-r-btn); min-width: 0; width: 200px; }
+/* The todo filters stay on one line, the search giving up room to the category pick */
+html:not(.t-mobile) .todo-filters:has(> .plan-cat-filter) { flex-wrap: nowrap; }
+html:not(.t-mobile) .todo-filters:has(> .plan-cat-filter) > :not(.todo-search-input) { flex-shrink: 0; }
+.todo-filters:has(> .plan-cat-filter) > .todo-search-input { flex: 0 1 200px; width: auto; }
+.plan-cat-filter { width: 120px; }
 .todo-filter-seg { display: flex; gap: 3px; flex-wrap: wrap; }
-.todo-filter-seg button { font-size: 11px; padding: 3px 9px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); color: var(--t-btn-fg); cursor: pointer; white-space: nowrap; box-shadow: none; user-select: none; }
-.todo-filter-seg button:hover { background: var(--t-btn-h); box-shadow: none; }
+.todo-filter-seg button { height: 28px; box-sizing: border-box; font-size: 12px; padding: 4px 8px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); color: var(--t-btn-fg); cursor: pointer; white-space: nowrap; box-shadow: var(--t-key-edge); user-select: none; }
+.todo-filter-seg button:hover { background: var(--t-btn-h); box-shadow: var(--t-key-edge); }
 .todo-filter-seg button.active,
-.todo-filter-seg button.active:hover { background: var(--t-yellow); border-color: var(--t-yellow); color: var(--t-text); }
+.todo-filter-seg button.active:hover { background: var(--t-yellow); border-color: var(--t-yellow); color: var(--t-accent-fg); }
 
 .plan-resource-copyfrom { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--t-text-2); }
 .plan-resource-copyfrom select { flex: 1; min-width: 120px; }
-.plan-resource-add { --t-stripe: var(--t-clay-stripe); --t-stripe-hi: var(--t-clay-lt); padding: 12px var(--t-stripe-gutter) 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 
-.plan-todo-creator { margin-top: 0; }
-.plan-todo-form { --t-stripe: var(--t-yellow-stripe); --t-stripe-hi: var(--t-yellow); padding: 12px var(--t-stripe-gutter) 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-.plan-todo-row, .plan-todo-edit { --t-stripe: var(--t-yellow-stripe); --t-stripe-hi: var(--t-yellow); padding: 12px var(--t-stripe-gutter) 12px 12px; margin-bottom: var(--t-list-gap); }
+.plan-todo-row, .plan-todo-edit { --t-stripe: var(--t-yellow-stripe); --t-stripe-hi: var(--t-yellow); padding: 12px 16px 10px var(--t-stripe-gutter); margin-bottom: var(--t-list-gap); }
 /* An open editor holds the highlight the whole time it is open. This has to sit
    after the resting colors above, which it ties with on specificity. */
 .plan-todo-edit,
-.plan-resource-row.editing { --t-stripe: var(--t-stripe-hi); }
+:is(.plan-srs-row, .plan-resource-row).editing { --t-stripe: var(--t-stripe-hi); }
+/* The fields scroll inside the card, so it never outgrows the window and its buttons stay put */
+.plan-todo-fields { max-height: var(--t-edit-max-h); margin: -12px -16px 0 -4px; padding: 12px 6px 12px 4px; overflow-y: scroll; }
+.plan-todo-bar { display: flex; justify-content: flex-end; gap: 8px; margin: 0 -16px -10px calc(-1 * var(--t-stripe-u)); padding: 10px 16px; background: var(--t-todo-bar); border-radius: 0 0 var(--t-r) 0; }
+/* The deck and resource editors end in the same bar, in their own colour */
+.editing :is(.plan-srs-edit-actions, .plan-resource-edit-actions) { flex: 1 1 100%; justify-content: flex-end; margin: 0 -16px -10px calc(-1 * var(--t-stripe-u)); padding: 10px 16px; border-radius: 0 0 var(--t-r) 0; }
+.editing .plan-srs-edit-actions { background: var(--t-deck-bar); }
+.editing .plan-resource-edit-actions { margin-top: 4px; background: var(--t-clay-bar); }
 .plan-form-sublabel { font-size: 12px; margin-bottom: 2px; color: var(--t-label); }
+/* A labeled field whose box spans the form */
+.plan-form-field { display: flex; flex-direction: column; }
+.plan-form-field > input, .plan-form-field > textarea { width: 100%; box-sizing: border-box; }
 .plan-pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
-.plan-form-actions { display: flex; gap: 8px; }
 
 /* Previously used but undefined */
-.plan-section-title { font-size: 11px; font-weight: 600; color: var(--t-label); margin-bottom: 2px; }
 
 .landing-card--plan { position: relative; }
-.plan-disable-toggle {
-  position: absolute;
-  top: 12px;
-  right: var(--t-stripe-gutter);
-  z-index: 1;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 8px;
-  background: var(--t-accent-h);
-  border-color: var(--t-accent-h);
-  color: var(--t-accent-fg);
+/* Disabled plans lighten their stripe the way skipped todos do */
+.landing-card--plan.landing-card--disabled { --t-stripe: color-mix(in srgb, var(--t-plan-stripe) 50%, #fff); --t-stripe-hi: var(--t-plan-stripe); }
+.landing-card--disabled .landing-card-body { opacity: 0.45; }
+
+/* Round add button on a section header, in its section's family colour like the homepage's */
+.plan-section-add {
+  flex: none; margin-left: auto;
+  width: 28px; height: 28px; padding: 0 0 3.2px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--t-font-body); font-size: 22px; line-height: 0; font-weight: 400; letter-spacing: 0;
+  background: var(--add-bg); border-color: var(--add-bg); color: var(--t-accent-fg);
 }
-.plan-disable-toggle:hover {
-  background: var(--t-accent-h);
-  border-color: var(--t-accent-h);
-  color: var(--t-accent-fg);
-  filter: brightness(0.92);
-}
-.landing-card--plan.landing-card--disabled { --t-stripe: var(--t-border); --t-stripe-hi: var(--t-border-3); }
-.landing-card--disabled .landing-card-body { opacity: 0.5; }
+.plan-section-add:hover { background: var(--add-bg); border-color: var(--add-bg); color: var(--t-accent-fg); filter: brightness(0.92); }
+.plan-section-add--todos     { --add-bg: var(--t-yellow); }
+.plan-section-add--resources { --add-bg: var(--t-clay); }
+.plan-section-add--srs       { --add-bg: var(--t-blue); }
+
