@@ -46,6 +46,12 @@
     "macOS": {
       "entitlements": "./entitlements.plist"
     },
+    "iOS": {
+      "minimumSystemVersion": "16.4"
+    },
+    "android": {
+      "debugApplicationIdSuffix": ".dev"
+    },
     "linux": {
       "appimage": {
         "bundleMediaFramework": true

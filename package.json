@@ -8,8 +8,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "app": "tauri dev --config src-tauri/tauri.dev.conf.json",
-    "lint": "eslint src"
+    "app": "node scripts/app.mjs",
+    "lint": "eslint src",
+    "android": "node scripts/android.mjs",
+    "end-android": "node scripts/end-android.mjs",
+    "ios": "node scripts/ios.mjs",
+    "end-ios": "node scripts/end-ios.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
