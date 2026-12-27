@@ -302,6 +302,56 @@ fn card_before_rating(card_id: i64, conn: &Connection) -> Result<RatingUndo> {
     )
 }
 
+/// Takes back one rating, the card's schedule, its grade log line and the day's counts
+pub fn undo_rating(undo: &RatingUndo, conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction()?;
+    let today = get_date(&tx)?;
+    if today != undo.date {
+        return Err(rusqlite::Error::InvalidParameterName("the day has changed since that rating".into()));
+    }
+    let restored = tx.execute(
+        "UPDATE card SET tier = ?2, ease = ?3, sequence = ?4, is_due = ?5, is_cram = ?6, last_seen = ?7 WHERE id = ?1",
+        rusqlite::params![undo.card_id, undo.tier, undo.ease, undo.sequence, undo.is_due, undo.is_cram, undo.last_seen],
+    )?;
+    if restored == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    if let Some(log_id) = undo.log_id {
+        // A log line already gone means this rating was taken back before
+        if tx.execute("DELETE FROM card_grade_log WHERE id = ?1 AND card_id = ?2", [log_id, undo.card_id])? == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+    }
+    if let Some(line) = undo.stat_id {
+        tx.execute(
+            "UPDATE group_stats
+             SET num_promote = MAX(num_promote - ?2, 0),
+                 num_demote = MAX(num_demote - ?3, 0),
+                 num_new = MAX(num_new - ?4, 0)
+             WHERE id = ?1",
+            rusqlite::params![line, undo.promoted, undo.demoted, undo.learned],
+        )?;
+        tx.execute(
+            "UPDATE group_stats
+             SET retention_rate = CASE WHEN num_promote + num_demote > 0
+                 THEN CAST(num_promote AS REAL) / (num_promote + num_demote) ELSE 0.0 END
+             WHERE id = ?1",
+            [line],
+        )?;
+        // The rating that opened the day's line closes it again, and its time waits as before
+        if undo.opened_stat {
+            tx.execute(
+                "UPDATE scheduler
+                 SET pending_minutes = (SELECT time_spent_minutes FROM group_stats WHERE id = ?1), pending_date = ?2
+                 WHERE group_id = (SELECT group_id FROM group_stats WHERE id = ?1)",
+                rusqlite::params![line, today],
+            )?;
+            tx.execute("DELETE FROM group_stats WHERE id = ?1", [line])?;
+        }
+    }
+    tx.commit()
+}
+
 const NEW: &str = "tier = 0";
 const REVIEW: &str = "tier > 0";
 
@@ -1598,6 +1648,127 @@ mod decouple_tests {
         // One More Time keeps a new card new, so it counts on neither track
         grade_item(3, 4, &mut conn).unwrap();
         assert_eq!(get_studied(d.id, &conn).unwrap(), (1, 1));
+    }
+
+    /// Every column a rating can touch, for the whole database
+    fn everything(conn: &Connection) -> Vec<String> {
+        let mut out = Vec::new();
+        for sql in [
+            "SELECT id || '|' || tier || '|' || ease || '|' || sequence || '|' || is_due || '|' || is_cram || '|' || is_paused || '|' || COALESCE(last_seen, '-') FROM card ORDER BY id",
+            "SELECT card_id || '|' || grade || '|' || graded_at || '|' || old_tier || '|' || new_tier FROM card_grade_log ORDER BY id",
+            "SELECT group_id || '|' || plan_id || '|' || date || '|' || num_new || '|' || num_promote || '|' || num_demote || '|' || time_spent_minutes || '|' || retention_rate FROM group_stats ORDER BY id",
+            "SELECT group_id || '|' || pending_minutes || '|' || COALESCE(pending_date, '-') || '|' || max_new || '|' || max_review FROM scheduler ORDER BY group_id",
+        ] {
+            let mut stmt = conn.prepare(sql).unwrap();
+            out.extend(stmt.query_map([], |r| r.get::<_, String>(0)).unwrap().map(|r| r.unwrap()));
+            out.push("--".into());
+        }
+        out
+    }
+
+    #[test]
+    fn undo_takes_back_every_kind_of_rating() {
+        for first_of_day in [true, false] {
+            for (tier, grades) in [(0, vec![4u8, 5]), (3, vec![0, 1, 2, 3]), (1, vec![0, 3]), (10, vec![3])] {
+                for grade in grades {
+                    let mut conn = setup();
+                    let d = create_deck("d".into(), &conn).unwrap();
+                    add_card(&conn, 1, d.id, tier, 0, false);
+                    add_card(&conn, 2, d.id, 2, 0, false);
+                    add_group_to_plan(d.id, 1, sched(d.id), &mut conn).unwrap();
+                    add_group_time(d.id, 1.5, &conn).unwrap();
+                    if !first_of_day {
+                        grade_item(2, 0, &mut conn).unwrap();
+                    }
+                    let before = everything(&conn);
+                    let undo = grade_item(1, grade, &mut conn).unwrap();
+                    assert_ne!(everything(&conn), before);
+                    undo_rating(&undo, &mut conn).unwrap();
+                    assert_eq!(everything(&conn), before, "tier {tier} grade {grade} first {first_of_day}");
+                    assert!(undo_rating(&undo, &mut conn).is_err(), "a rating is taken back once");
+                    assert_eq!(everything(&conn), before);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn undo_keeps_time_studied_since_the_rating_and_locks_cram_again() {
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        add_card(&conn, 1, d.id, 2, 0, false);
+        add_group_to_plan(d.id, 1, sched(d.id), &mut conn).unwrap();
+        add_group_time(d.id, 1.0, &conn).unwrap();
+        let undo = grade_item(1, 0, &mut conn).unwrap();
+        add_group_time(d.id, 0.5, &conn).unwrap();
+        assert!(cram_open(d.id, &conn).unwrap());
+        undo_rating(&undo, &mut conn).unwrap();
+        assert!(!cram_open(d.id, &conn).unwrap());
+        assert_eq!(get_group_time_today(d.id, &conn).unwrap(), 1.5);
+        grade_item(1, 3, &mut conn).unwrap();
+        assert_eq!(get_group_time_today(d.id, &conn).unwrap(), 1.5);
+        assert_eq!(get_studied(d.id, &conn).unwrap(), (0, 1));
+    }
+
+    #[test]
+    fn undo_takes_back_a_swap_and_then_the_rating_before_it() {
+        use crate::crud::update::{swap_card, undo_swap};
+        for (can_overflow, spare) in [(false, true), (true, true), (false, false)] {
+            let mut conn = setup();
+            let d = create_deck("d".into(), &conn).unwrap();
+            for id in 1..=3 {
+                add_card(&conn, id, d.id, 2, 0, false);
+            }
+            let maxes = NewScheduler { max_review: 3, can_overflow, ..sched(d.id) };
+            add_group_to_plan(d.id, 1, maxes, &mut conn).unwrap();
+            add_group_time(d.id, 1.0, &conn).unwrap();
+            if spare {
+                add_card(&conn, 4, d.id, 2, 0, false);
+                add_card(&conn, 5, d.id, 2, 0, false);
+            }
+            let start = everything(&conn);
+            let rating = grade_item(1, 3, &mut conn).unwrap();
+            let rated = everything(&conn);
+            let first = swap_card(2, &mut conn).unwrap();
+            // The study screen holds it as JSON until it is sent back
+            let json = serde_json::to_value(&first).unwrap();
+            assert_eq!(json["pulled"].as_array().unwrap().is_empty(), !spare);
+            let first: crate::crud::models::SwapUndo = serde_json::from_value(json).unwrap();
+            assert_eq!(first.pulled.is_empty(), !spare, "overflow {can_overflow}");
+            let swapped = everything(&conn);
+            let second = swap_card(3, &mut conn).unwrap();
+            undo_swap(&second, &mut conn).unwrap();
+            assert_eq!(everything(&conn), swapped);
+            undo_swap(&first, &mut conn).unwrap();
+            assert_eq!(everything(&conn), rated, "overflow {can_overflow} spare {spare}");
+            assert!(undo_swap(&first, &mut conn).is_err(), "a swap is taken back once");
+            undo_rating(&rating, &mut conn).unwrap();
+            assert_eq!(everything(&conn), start);
+
+            let late = swap_card(2, &mut conn).unwrap();
+            let held = everything(&conn);
+            conn.execute("UPDATE app_date SET date = '2099-01-01'", []).unwrap();
+            assert!(undo_swap(&late, &mut conn).is_err());
+            assert_eq!(everything(&conn), held);
+        }
+    }
+
+    #[test]
+    fn undo_puts_a_cleared_cram_card_back_and_refuses_after_the_day_turns() {
+        let mut conn = setup();
+        let d = create_deck("d".into(), &conn).unwrap();
+        add_card(&conn, 1, d.id, 2, 0, false);
+        add_group_to_plan(d.id, 1, sched(d.id), &mut conn).unwrap();
+        let first = grade_item(1, 0, &mut conn).unwrap();
+        let before = everything(&conn);
+        for keep in [true, false] {
+            let undo = grade_cram(1, keep, &conn).unwrap();
+            undo_rating(&undo, &mut conn).unwrap();
+            assert_eq!(everything(&conn), before);
+        }
+        conn.execute("UPDATE app_date SET date = '2099-01-01'", []).unwrap();
+        assert!(undo_rating(&first, &mut conn).is_err());
+        assert_eq!(everything(&conn), before);
     }
 
     #[test]

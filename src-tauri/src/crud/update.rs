@@ -302,6 +302,26 @@ pub fn swap_card(card_id: i64, conn: &mut Connection) -> Result<SwapUndo> {
     Ok(undo)
 }
 
+/// Takes back one swap, the card returning to the queue and its replacement leaving it
+pub fn undo_swap(undo: &SwapUndo, conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction()?;
+    if get_date(&tx)? != undo.date {
+        return Err(rusqlite::Error::InvalidParameterName("the day has changed since that swap".into()));
+    }
+    // A card no longer paused means this swap was taken back before
+    let restored = tx.execute(
+        "UPDATE card SET is_paused = FALSE, is_due = ?2 WHERE id = ?1 AND is_paused = TRUE",
+        rusqlite::params![undo.card_id, undo.was_due],
+    )?;
+    if restored == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    for id in &undo.pulled {
+        tx.execute("UPDATE card SET is_due = FALSE WHERE id = ?1", [id])?;
+    }
+    tx.commit()
+}
+
 pub fn set_all_show_similar(group_id: i64, show_similar: bool, conn: &Connection) -> Result<()> {
     conn.execute(
         "UPDATE card SET show_similar = ?1 WHERE group_id = ?2",

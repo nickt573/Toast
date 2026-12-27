@@ -733,3 +733,9 @@ html:not(.t-mobile) .hp-todo-row:has(> .hp-corner) > .todo-section { grid-column
 /* Matches the todo and deck rows above it, scoped here since the same card also lists
    resources over in stats where the names stay as they are */
 .hp-resources-list .st-resource-card-name { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; font-size: var(--t-item-name-size); }
+
+/* Round like the header's icon buttons */
+.hp-undo-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; padding: 0; border-width: 0; border-radius: 50%; }
+.hp-session-status .hp-undo-btn { margin-left: auto; }
+.hp-session-status .hp-undo-btn + .hp-timer { margin-left: 0; }
+.hp-done .hp-undo-btn { margin-top: 16px; width: 32px; height: 32px; }

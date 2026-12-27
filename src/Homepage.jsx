@@ -848,6 +848,12 @@ function FreeTodoPopup({ planId, planResources, allGroups, todos = [], onConfirm
 
 // SRS Study Session
 
+const UndoArrow = () => (
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 4 4 9l5 5M4.5 9H14a5.5 5.5 0 0 1 0 11h-4" />
+    </svg>
+);
+
 function StudySession({ group, onBack, setToast }) {
     const [cardAutoplay] = useState(getCardAutoplay);
     const { layout: cardLayout, ready: layoutReady } = useCardLayoutState(group.id);
@@ -930,10 +936,34 @@ function StudySession({ group, onBack, setToast }) {
         setTick(t => t + 1);
     }
 
+    // The last rating or swap with the card as it was shown, a swap keeping what came before it
+    const [lastAction, setLastAction] = useState(null);
+
+    const handleUndo = () => once(async () => {
+        if (!lastAction) return;
+        const { undo, card: undone, isSwap, before = null } = lastAction;
+        try {
+            await loggedInvoke(isSwap ? "undo_swap" : "undo_rating", { undo });
+        } catch (e) { logError("catch", e); setToast(`Couldn't undo the last ${isSwap ? "swap" : "rating"}.`, "error"); return; }
+        if (isSwap) setToast("The swap was undone and the card is back in the queue.");
+        setLastAction(before);
+        lastShownId.current = undone.id;
+        setDone(false);
+        autoResume();
+        showCard(undone);
+        try {
+            const counts = await loggedInvoke("count_due_items", { groupId: group.id });
+            setNewCount(counts[0]);
+            setReviewCount(counts[1]);
+            setCramCount(counts[2]);
+        } catch (e) { logError("catch", e); }
+    });
+
     // The card on screen, so lookups for a card already graded don't land on the next one
     const shownCardId = useRef(null);
     shownCardId.current = card?.id ?? null;
 
+    // Undo covers a slip, so flips and ratings hold nothing back once they are done
     const handleFlip = () => once(() => {
         if (!isCard) throw new Error("Attempted Notebook SRS");
         if (!card?.id) return;
@@ -959,7 +989,8 @@ function StudySession({ group, onBack, setToast }) {
         if (!itemId) return;
         autoResume();
         try {
-            await loggedInvoke("grade_item", { itemId, grade });
+            const undo = await loggedInvoke("grade_item", { itemId, grade });
+            setLastAction({ undo, card });
             await fetchNext();
         } catch (e) { logError("catch", e); setToast("Couldn't save that rating.", "error"); }
     }, 0);
@@ -971,7 +1002,8 @@ function StudySession({ group, onBack, setToast }) {
         if (!cardId) return;
         autoResume();
         try {
-            await loggedInvoke("grade_cram", { cardId, keep });
+            const undo = await loggedInvoke("grade_cram", { cardId, keep });
+            setLastAction({ undo, card });
             await fetchNext();
         } catch (e) { logError("catch", e); setToast("Couldn't save that rating.", "error"); }
     }, 0);
@@ -984,9 +1016,10 @@ function StudySession({ group, onBack, setToast }) {
         if (!cardId) return;
         autoResume();
         try {
-            const swapped = await loggedInvoke("swap_card", { cardId });
+            const undo = await loggedInvoke("swap_card", { cardId });
+            setLastAction({ undo, card, isSwap: true, before: lastAction });
             await fetchNext();
-            setToast(swapped.pulled.length > 0 ? "Card paused and replaced with another one." : "Card paused, but there was no other card to replace it with.");
+            setToast(undo.pulled.length > 0 ? "Card paused and replaced with another one." : "Card paused, but there was no other card to replace it with.");
         } catch (e) { logError("catch", e); setToast("Couldn't swap that card.", "error"); }
     });
 
@@ -1097,6 +1130,7 @@ function StudySession({ group, onBack, setToast }) {
                     <div className="hp-done">
                         <div className="hp-done-title">All done for today!</div>
                         <div className="hp-done-sub">Come back tomorrow for more.</div>
+                        {lastAction && <button className="hp-undo-btn" onClick={handleUndo} title="Undo last action" aria-label="Undo last action"><UndoArrow /></button>}
                     </div>
                 </div>
                 </div>
@@ -1115,6 +1149,7 @@ function StudySession({ group, onBack, setToast }) {
                         <span className="pill pill-review" style={{ opacity: currentType === "review" ? 1 : 0.4, boxShadow: currentType === "review" ? undefined : "none" }}>{reviewCount.toLocaleString()} review</span>
                         <span className="pill pill-cram" style={{ opacity: currentType === "cram" || alsoCram ? 1 : 0.4, boxShadow: currentType === "cram" || alsoCram ? undefined : "none" }}>{cramCount.toLocaleString()} cram</span>
                     </div>
+                    <button className="hp-undo-btn" disabled={!lastAction} onClick={handleUndo} title="Undo last action" aria-label="Undo last action"><UndoArrow /></button>
                     {timer}
                 </div>
 

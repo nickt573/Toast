@@ -153,6 +153,15 @@ pub fn swap_card(card_id: i64, state: tauri::State<AppState>) -> Result<SwapUndo
     update::swap_card(card_id, &mut conn).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub fn undo_swap(undo: SwapUndo, state: tauri::State<AppState>) -> Result<(), String> {
+    let mut conn = state.db();
+    update::undo_swap(&undo, &mut conn).map_err(|e| {
+        log::error!("undo_swap(id={}) failed: {e}", undo.card_id);
+        e.to_string()
+    })
+}
+
 /// Fetch one card for a group session, due cards first and then cram cards once no due
 /// cards remain
 #[tauri::command]
@@ -190,6 +199,15 @@ pub fn grade_item(item_id: i64, grade: u8, state: tauri::State<AppState>) -> Res
     let mut conn = state.db();
     scheduling::grade_item(item_id, grade, &mut conn).map_err(|e| {
         log::error!("grade_item(id={item_id}) failed: {e}");
+        e.to_string()
+    })
+}
+
+#[tauri::command]
+pub fn undo_rating(undo: RatingUndo, state: tauri::State<AppState>) -> Result<(), String> {
+    let mut conn = state.db();
+    scheduling::undo_rating(&undo, &mut conn).map_err(|e| {
+        log::error!("undo_rating(id={}) failed: {e}", undo.card_id);
         e.to_string()
     })
 }
