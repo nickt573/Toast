@@ -1102,8 +1102,3 @@ export function FilterDropdown({ label, active, groups, value, onSelect, classNa
     </div>
   );
 }
-
-// The archived marker on a session row
-export function ArchivedBadge() {
-  return <LetterDisc letter="A" fill="var(--t-text-3)" />;
-}

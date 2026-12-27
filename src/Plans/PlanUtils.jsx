@@ -498,5 +498,3 @@ export function CategoryPicker({ categoryMap, onChange, planId, label, labelClas
         </div>
     );
 }
-
-export const CATEGORY_COLOR_BY_LABEL = Object.fromEntries(CATEGORIES.map(c => [c.label, c.color]));

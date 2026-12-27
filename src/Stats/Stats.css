@@ -7,23 +7,41 @@
   /* The bands a stat card wears, one per family, deeper and truer than the app's pale
      tints, which go grey at this size, and each one is its card's border as well */
   --st-deck-band: #B6D4E2;
-  --st-todo-band: #F2D6A0;
+  --st-todo-band: var(--t-todo-bar);
   /* A step deeper than each band, for the strip of pills under a card's name */
   --st-deck-band-2: #9AC3D8;
-  --st-todo-band-2: #E9C47A;
+  --st-todo-band-2: #e9bf7a;
   /* The name on a deck or todo card, its own colour so body ink stays put, deepened past
      --t-title so it reads strongly against the blue and gold bands */
   --st-card-name: #331E10;
   /* A deeper peach to outline the filter panel and the tabs perched on its top edge */
   --st-panel-bdr: color-mix(in srgb, var(--t-surface-4) 82%, var(--t-text));
 }
-/* A real orange rather than the peach it used to mix, but muted, so it sits at the same
-   strength as the bands on the other pages */
-.st-header { --hdr-band: color-mix(in srgb, #DD8A34 52%, #fff); display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 var(--t-page-pad); background: var(--hdr-band); flex-shrink: 0; position: relative; z-index: 1; box-shadow: var(--t-shadow-hdr); }
-.st-header h2 { margin: 0; font-family: var(--t-font-head); font-size: var(--t-title-size); font-weight: 750; color: var(--hdr-title-stat); }
-.st-body { flex: 1; overflow-y: scroll; padding: 15px calc(var(--t-page-pad) - 10px) 20px var(--t-page-pad); }
 
-.st-plan-bar { position: relative; display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+.st-body { flex: 1; overflow-y: scroll; padding: var(--t-bar-gap) calc(var(--t-page-pad) - 10px) 20px var(--t-page-pad); }
+
+.st-plan-bar:empty { display: none; }
+.st-plan-bar { display: flex; align-items: center; justify-content: space-between; gap: 32px; margin-bottom: 16px; }
+.st-plan-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.st-plan-select { width: 260px; min-width: 0; }
+.st-plan-select .unit-picker-control, .st-plan-select .unit-picker-select { width: 100%; min-width: 0; }
+.st-plan-select .unit-picker-select { justify-content: space-between; }
+.st-plan-select .unit-picker-select-label { max-width: none; min-width: 0; text-align: left; }
+/* A bare glyph like the Toast to Go and tutorial close buttons, not a filled key */
+button.st-plan-x {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; flex-shrink: 0;
+  border: none; background: none; box-shadow: none;
+  color: var(--t-text-3); font-size: 16px; line-height: 1;
+}
+button.st-plan-x:hover { background: none; color: var(--t-text-2); }
+html:not(.t-mobile) button.st-plan-x { width: 20px; height: 20px; font-size: 15px; }
+html:not(.t-mobile) button.st-plan-x:hover { color: var(--t-red); }
+.st-glance { --chip-bg: var(--t-green); }
+.st-glance .t-summary-part + .t-summary-part { background: color-mix(in srgb, var(--chip-bg) 82%, #000); }
+/* Nothing studied today turns today danger yellow and total a deep gold */
+.st-glance--none { --chip-bg: var(--t-amber); }
+.st-glance--none .t-summary-part + .t-summary-part { background: var(--t-amber-dk); }
 
 /* Seven metric cards capped narrow so they read square rather than as long bars, spread
    edge to edge to line up with the panel below */
@@ -39,7 +57,7 @@
   justify-items: center;
   min-height: 90px;
   padding: 0 6px;
-  box-shadow: var(--t-shadow-sm);
+  box-shadow: var(--t-under) var(--t-under-c);
 }
 .st-metric-body { grid-row: 2; display: flex; flex-direction: column; align-items: center; text-align: center; }
 .st-metric-dots { grid-row: 3; align-self: center; display: flex; justify-content: center; gap: 4px; }
@@ -49,17 +67,26 @@
 .st-metric-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--t-border); }
 .st-metric-dot.active { background: var(--t-text-3); }
 
-.st-chart-panel { background: var(--t-surface); border-radius: var(--t-r); padding: 14px; margin-bottom: 16px; box-shadow: var(--t-shadow-sm); }
+.st-chart-panel { background: var(--t-surface); border-radius: var(--t-r); padding: 14px; margin-bottom: 16px; box-shadow: var(--t-under) var(--t-under-c); }
 .st-chart-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 
 .st-legend { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--t-text-2); margin-left: auto; }
+/* A color keeps to its own label, with the wider gap between pairs */
+.st-legend:has(> .st-legend-dot) { gap: 0; }
+.st-legend > .st-legend-dot { margin: 0 5px 0 14px; }
+.st-legend > .st-legend-dot:first-child { margin-left: 0; }
+.st-legend--cats { gap: 7px; font-size: 10px; }
 .st-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; }
+.st-avg-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--t-text-2); cursor: pointer; user-select: none; }
+.st-avg-check input { margin: 0; }
 
 /* The todo history filters, a panel of labelled fields. Each field is a quiet label over its
    controls, the same shape a todo's Categories and Resources sections wear, so the eye lands
    on a group at a time rather than a wall of pills and inputs */
 /* A light peach so the white inputs read as raised on it */
-.st-filters { margin: 0 0 12px; padding: 14px 16px; background: var(--t-surface-4); border: none; border-radius: var(--t-r); box-shadow: var(--t-shadow-sm); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px 18px; align-items: end; }
+.st-filters { --t-under-c: color-mix(in srgb, var(--t-surface-4) 80%, var(--t-text)); margin: 0 0 12px; padding: 14px 16px; background: var(--t-surface-4); border: none; border-radius: var(--t-r); box-shadow: var(--t-under) var(--t-under-c); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px 18px; align-items: stretch; }
+/* Labels share a line at the top, controls one at the bottom */
+.st-filters .st-field { justify-content: space-between; }
 .st-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .st-field-label { font-size: 10px; font-weight: 700; letter-spacing: 0.02em; color: var(--t-label); white-space: nowrap; }
 .st-field-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -78,7 +105,8 @@
    width the search box does below it. That lands the presets in the same spot as that row's
    scope pills, with the same gap after the box, at any window width */
 .st-input[type="date"] + .st-affix { flex: 1 1 auto; text-align: center; }
-.st-search-input { flex: 1 1 110px; min-width: 110px; }
+.st-search-input { flex: 1 1 110px; min-width: 110px; height: 28px; }
+.st-search-input + .st-pills .st-pill, .st-find-pop .st-find-scopes .st-pill { height: 28px; box-sizing: border-box; }
 /* Date range and Search share a column. Both the date boxes and the search box grow to fill
    the column, so the leftover space is soaked up by the boxes rather than inflating the gaps.
    That leaves the last date box to the All button at the same base gap the search box keeps to
@@ -86,18 +114,32 @@
 .st-affix { font-size: 12px; color: var(--t-text-3); }
 /* the warm primary ink so it reads on the yellow rather than the grey the quiet affix wears */
 .st-affix--min { color: var(--t-text); }
-.st-filters .st-pill { height: 26px; display: inline-flex; align-items: center; }
+.st-filters .st-pill { height: 26px; padding: 3px 12px; display: inline-flex; align-items: center; }
 .st-filters .st-field-label { font-size: 12px; }
 
 .st-dd { position: relative; flex-shrink: 0; }
+/* The range's totals under a chart, the longest bar leaving room for its amount */
+.st-totals { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 10px; align-items: center; margin: 12px 0 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--t-text-2); }
+.st-totals-row { display: flex; align-items: center; min-width: 0; }
+.st-totals-row > i { width: calc((100% - 80px) * var(--part)); height: 16px; border-radius: 3px; }
+/* Moves with the graph above, in the same time and curve */
+html:not(.t-mobile) .st-totals-row > i { transition: width 1s cubic-bezier(0.25, 1, 0.5, 1); }
+@starting-style { html:not(.t-mobile) .st-totals-row > i { width: 0; } }
+.st-totals-row > b { flex-shrink: 0; margin-left: 8px; }
+.st-totals-sum { justify-self: end; font-weight: 700; }
+.st-totals-sum > b { color: var(--t-green); }
 /* Fixed width so a long selected name truncates instead of resizing the box */
 .st-field .st-dd { width: 175px; }
-.st-dd-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 26px; box-sizing: border-box; padding: 0 10px; font-size: 12px; font-weight: 400; border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); background: var(--t-surface); color: var(--t-text-3); box-shadow: none; }
+.st-dd-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px; font-weight: 400; border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); background: var(--t-surface); color: var(--t-text-3); box-shadow: none; }
 .st-dd-btn:hover { background: var(--t-surface); border-color: var(--t-accent-bdr); color: var(--t-text-3); box-shadow: none; }
 .st-dd-btn.active, .st-dd-btn.active:hover { color: var(--t-text); }
 .st-dd-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-dd-caret { color: var(--t-text-3); font-size: 10px; flex-shrink: 0; }
-.st-dd-menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 220px; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 10px; background: var(--t-surface); border-radius: var(--t-r); box-shadow: 0 4px 16px rgba(0,0,0,0.16); }
+/* The pop's bottom padding keeps an open menu off the foot of whatever scrolls it */
+.st-dd-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; padding-bottom: 14px; pointer-events: none; }
+.st-dd-pop--right { left: auto; right: 0; }
+.st-dd-menu { pointer-events: auto; min-width: 220px; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 10px; background: var(--t-surface); border-radius: var(--t-r); box-shadow: var(--t-shadow-menu); }
+.st-dd-menu:not(.st-dd-menu--decks) { max-width: 340px; box-sizing: border-box; }
 .st-dd-search { width: 100%; box-sizing: border-box; margin-bottom: 6px; font-size: 12px; padding: 4px 8px; }
 .st-dd-hint { font-size: 12px; color: var(--t-text-3); padding: 6px 8px; }
 .st-dd-group { display: flex; flex-direction: column; gap: 3px; }
@@ -107,12 +149,40 @@
 .st-dd-opt:hover { background: var(--t-accent-bg); color: var(--t-text); box-shadow: none; }
 .st-dd-opt:active { background: var(--t-accent-bg); color: var(--t-text); box-shadow: none; transform: none; }
 .st-dd-opt.active { background: var(--t-accent-bg); color: var(--t-text); }
+/* A unit with more than one logged name, its names folded behind the count */
+.st-dd-nest { display: flex; flex-direction: column; gap: 3px; }
+.st-dd-nestrow { display: flex; align-items: center; border-radius: var(--t-r-input); }
+.st-dd-nestrow.active { background: var(--t-accent-bg); }
+.st-dd-nestrow > .st-dd-opt { flex: 1; min-width: 0; width: auto; }
+.st-dd-fold { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 7px 9px; border: none; border-radius: var(--t-r-input); background: transparent; box-shadow: none; color: var(--t-text-3); font-size: 12px; font-weight: 500; }
+.st-dd-fold:hover, .st-dd-fold:active { background: transparent; border: none; box-shadow: none; transform: none; color: var(--t-text); }
+.st-dd-opt.st-dd-opt--name { display: flex; gap: 0.3em; padding-left: 26px; }
+.st-dd-opt--name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .st-dd-opt.dead { color: var(--t-text-3); }
 .st-dd-opt.dead:hover, .st-dd-opt.dead:active, .st-dd-opt.dead.active { color: var(--t-text-3); }
+.st-chart-dds { display: inline-flex; gap: 8px; }
+.st-dd--multi { width: 230px; }
+.st-dd-bulk { display: flex; gap: 6px; margin-bottom: 6px; }
+.st-dd-bulk--end { justify-content: flex-end; }
+
+.st-dd-check-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-dd-menu--decks { width: 500px; }
+.st-dd-deckrow { display: flex; align-items: center; gap: 8px; padding: 4px 9px; font-size: 13px; color: var(--t-text); }
+.st-dd-deckrow .st-dd-check-name { flex: 1; }
+.st-dd-deckrow.dead { color: var(--t-text-3); }
+.st-dd-dots { display: flex; gap: 3px; flex-shrink: 0; }
+.st-dd-dot { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: none; box-shadow: none; font-size: 11px; font-weight: 700; line-height: 20px; background: var(--t-surface-2); color: var(--t-silver); }
+.st-dd-dot:hover { border: none; background: var(--t-surface-2); color: var(--t-text-3); filter: brightness(0.95); }
+.st-dd-dot.on, .st-dd-dot.on:hover { color: var(--t-btn-fg); box-shadow: inset 0 -2px 0 var(--t-key-bdr); }
 /* The gold running tally, pinned to the right end so the category line reaches the far edge,
    always present so its space is held, only dimmed when no filter is on */
-.st-count-box { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; box-sizing: border-box; padding: 0 10px; border-radius: var(--t-r-btn); background: var(--t-stat); border: 1px solid var(--t-stat); color: var(--t-accent-fg); font-size: 12px; font-weight: 600; white-space: nowrap; user-select: none; }
-.st-count-box.off { opacity: 0.5; }
+/* Same shape as the time pills at the top right */
+.st-count-box { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--t-accent-fg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
+.st-count-part { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; line-height: 1.5; min-width: 0; border-radius: var(--t-r-tab); background: var(--t-text); }
+.st-count-part--todos { background: var(--t-todo-ink); }
+.st-count-part--sessions { background: var(--t-blue); }
+.st-count-part--excluded { background: var(--t-red); }
+.st-count-part--time { background: var(--t-green); }
 /* Pills hold their one line and the count chip absorbs the squeeze by
    truncating its unit, so neither wraps to a new line */
 .st-field--cats .st-field-row { flex-wrap: nowrap; }
@@ -120,17 +190,22 @@
 .st-field--cats .st-count-box { flex: 0 1 auto; min-width: 0; }
 /* Capped so a long unit name can't push the chip onto a new line, with the
    parens held out of the truncation so the closing one always shows */
-.st-count-unit { display: inline-flex; align-items: baseline; max-width: 120px; min-width: 0; vertical-align: bottom; }
-.st-count-paren { flex: none; }
+.st-count-label { flex: none; }
+.st-count-unit { display: inline-flex; align-items: center; max-width: 160px; min-width: 0; }
 .st-count-unit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Mass edit mode: an edit panel taking the filters' place */
-.st-mass-panel { margin: 0 0 12px; padding: 14px 16px; position: relative; background: var(--t-surface-4); border: none; border-radius: var(--t-r); box-shadow: var(--t-shadow-sm); display: flex; flex-direction: column; gap: 12px; }
+.st-mass-panel { --t-under-c: color-mix(in srgb, var(--t-surface-4) 80%, var(--t-text)); margin: 0 0 12px; padding: 14px 16px; position: relative; background: var(--t-surface-4); border: none; border-radius: var(--t-r); box-shadow: var(--t-under) var(--t-under-c); display: flex; flex-direction: column; gap: 12px; }
 .st-mass-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .st-mass-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .st-mass-label { font-size: 12px; font-weight: 700; color: var(--t-label); }
+.st-mass-note { font-size: 11px; font-style: italic; color: color-mix(in srgb, var(--t-text-2) 50%, var(--t-text-3)); }
 
+.st-todos-tab { --st-todo-ink: var(--t-todo-ink); --st-todo-ink-h: color-mix(in srgb, var(--st-todo-ink) 88%, #000); }
 .st-todos-tab .st-filters { position: relative; }
+/* The todo panels wear the lower band of a todo stat card */
+.st-todos-tab .st-filters, .st-todos-tab .st-mass-panel { background: var(--st-todo-band); --t-under-c: color-mix(in srgb, var(--st-todo-band) 80%, var(--t-text)); --t-label: color-mix(in srgb, var(--t-text) 50%, var(--t-text-2)); }
+.st-todos-tab .st-affix { color: color-mix(in srgb, var(--t-text-2) 50%, var(--t-text-3)); }
 
 /* A row of action buttons across the top of the panel, above its first field row */
 .st-panel-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -139,20 +214,21 @@
 .st-edit-toggle { margin-left: auto; }
 .st-done-btn { margin-left: 0; }
 .st-panel-top button {
-  height: 27px; padding: 0 13px; font-size: 12px; font-weight: 600; box-shadow: none;
+  height: 27px; padding: 0 13px; font-size: 12px; font-weight: 600; box-shadow: var(--t-key-edge);
   display: inline-flex; align-items: center;
 }
 .st-panel-top button:disabled { opacity: 0.45; }
-/* Primary actions wear the family marigold, deletes their red */
-.st-panel-top button.primary, .st-panel-top .st-edit-toggle, .st-panel-top .st-done-btn { background: var(--t-yellow); border-color: var(--t-yellow); color: var(--t-text); }
-.st-panel-top button.primary:hover, .st-panel-top .st-edit-toggle:hover, .st-panel-top .st-done-btn:hover { background: color-mix(in srgb, var(--t-yellow) 86%, #000); border-color: color-mix(in srgb, var(--t-yellow) 86%, #000); color: var(--t-text); }
-.st-panel-top button.danger { background: var(--t-red-2); border-color: var(--t-red-2); color: var(--t-accent-fg); }
-.st-panel-top button.danger:hover { background: color-mix(in srgb, var(--t-red-2) 88%, #000); border-color: color-mix(in srgb, var(--t-red-2) 88%, #000); color: var(--t-accent-fg); }
+/* Primary actions wear the family marigold */
+.st-panel-top .st-edit-toggle { background: var(--st-todo-ink); border-color: var(--st-todo-ink); color: var(--t-accent-fg); }
+.st-panel-top .st-edit-toggle:hover { background: var(--st-todo-ink-h); border-color: var(--st-todo-ink-h); color: var(--t-accent-fg); }
 
 /* Find by name, its magnifier riding the right group and its bar pinned top right */
 .st-find { position: relative; display: inline-flex; }
 .st-find .st-find-open { padding: 0 11px; gap: 5px; }
-.st-find .st-find-open.active { background: var(--t-yellow); border-color: var(--t-yellow); color: var(--t-text); }
+.st-find .st-find-open.active { background: var(--st-todo-ink); border-color: var(--st-todo-ink); color: var(--t-accent-fg); }
+.st-find .st-find-open.active:hover { background: var(--st-todo-ink-h); border-color: var(--st-todo-ink-h); color: var(--t-accent-fg); }
+.st-panel-top .st-chart-filter.active { background: var(--st-todo-ink); border-color: var(--st-todo-ink); color: var(--t-accent-fg); }
+.st-panel-top .st-chart-filter.active:hover { background: var(--st-todo-ink-h); border-color: var(--st-todo-ink-h); color: var(--t-accent-fg); }
 .st-find-pop {
   position: fixed;
   top: 12px;
@@ -171,46 +247,44 @@
 .st-find-input {
   height: 28px; width: 180px; box-sizing: border-box; padding: 0 9px;
   border: 1px solid var(--t-border-2); border-radius: var(--t-r-input);
-  background: var(--t-surface); font-size: 13px; color: var(--t-text);
+  background: var(--t-surface); font-size: 12px; color: var(--t-text);
 }
-.st-find-pop .st-find-nav {
-  height: 28px; min-width: 28px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center;
-  border: none; border-radius: var(--t-r-btn); background: transparent; color: var(--t-text-2); font-size: 15px; box-shadow: none;
-}
-.st-find-pop .st-find-nav:hover { background: var(--t-surface-2); color: var(--t-text); }
-.st-find-pop .st-find-nav:disabled { opacity: 0.4; }
-.st-find-pop .st-find-nav:disabled:hover { background: transparent; color: var(--t-text-2); }
+/* The previous and next arrows are the unit picker's bare arrows */
+.st-find-pop button.st-find-arrow { height: 28px; width: 18px; padding: 0; box-shadow: none; font-size: 15px; font-weight: 400; justify-content: center; }
+/* The close button is the bare × Toast to Go uses */
+.st-find-pop button.st-find-close { height: 28px; width: 29px; padding: 0; justify-content: center; border: none; background: none; color: var(--t-text-3); box-shadow: none; font-size: 15px; font-weight: 400; line-height: 1; }
+.st-find-pop button.st-find-close:hover { background: none; color: var(--t-text-2); }
+html:not(.t-mobile) .st-find-pop button.st-find-close { height: 20px; width: 20px; }
+html:not(.t-mobile) .st-find-pop button.st-find-close:hover { color: var(--t-red); }
+.st-find-pop button.st-find-arrow:disabled { opacity: 0.45; cursor: default; color: var(--t-text-3); }
 .st-find-count { min-width: 40px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--t-text-3); user-select: none; }
 
 /* Bigger than a form checkbox so the row's caret is easy to miss and the box easy to hit */
 input[type="checkbox"].st-select-check { width: 20px; height: 20px; flex-shrink: 0; }
 input[type="checkbox"].st-select-check:checked { background-size: 13px; }
+input[type="checkbox"].st-select-check:hover:not(:checked) { border-color: var(--t-btn-bdr); }
 
 /* Todo filter pills highlight in the family marigold, not the stats orange */
-.st-todos-tab .st-pill.active { background: var(--t-yellow); border-color: var(--t-yellow); color: var(--t-text); }
+.st-todos-tab .st-pill.active { background: var(--st-todo-ink); border-color: var(--st-todo-ink); color: var(--t-accent-fg); }
+.st-todos-tab .st-pill--exclude.active { background: var(--t-red); border-color: var(--t-red); }
 
 .st-pills { display: flex; gap: 5px; flex-wrap: wrap; }
 /* The day of week pills lose some side padding so all eight fit on one line */
 .st-pills--tight .st-pill { padding: 0 6px; }
 /* Stats pills rest on what is the app button's hover mauve and hover deeper still, kept
    local so ordinary buttons elsewhere stay where they are */
-.st-pill { --st-pill: var(--t-btn-h); --st-pill-h: #64414C; padding: 3px 12px; border-radius: var(--t-r-btn); border: 1px solid var(--st-pill); background: var(--st-pill); font-size: 12px; cursor: pointer; color: var(--t-btn-fg); font-family: inherit; font-weight: 600; transition: background var(--t-ease); user-select: none; }
-/* Pills that carry a deck's name are capped and ellipsised the way a deck card's name is,
-   so one long deck can't stretch the filter row across the page */
-.st-pill--name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.st-pill { --st-pill: var(--t-btn-h); --st-pill-h: #64414C; padding: 4px 11px; border-radius: var(--t-r-btn); border: 1px solid var(--st-pill); background: var(--st-pill); font-size: 12px; cursor: pointer; color: var(--t-btn-fg); font-family: inherit; font-weight: 600; transition: background var(--t-ease); user-select: none; }
+
 .st-pill.active { background: var(--t-stat); color: var(--t-accent-fg); border-color: var(--t-stat); }
 .st-pill:hover:not(.active) { background: var(--st-pill-h); border-color: var(--st-pill-h); }
 /* The deck half wears its family blue on a selected filter, not the stats orange */
-.st-decks-sessions .st-pill.active:not(.st-pill-dead) { background: var(--t-blue); border-color: var(--t-blue); color: var(--t-accent-fg); }
+.st-decks-sessions .st-pill.active { background: var(--t-blue); border-color: var(--t-blue); color: var(--t-accent-fg); }
 
 /* Tabs, a flat underline and no border, the same as the nav tabs */
 .st-tabs { display: flex; gap: 0; margin-bottom: 8px; }
 .st-tab { position: relative; padding: 7px 8px; border: none; background: none; font-size: 16px; cursor: pointer; color: var(--t-text-3); font-family: inherit; font-weight: 600; box-shadow: none; transition: none; }
 .st-tab:hover, .st-tab:active { background: none; color: var(--t-text-3); border-color: transparent; box-shadow: none; filter: none; transform: none; }
 .st-tab.active, .st-tab.active:hover { color: var(--t-text); }
-/* Marks the active tab as a handle for its filters. Its slot is reserved on every tab so the
-   caret fills in on the active one without nudging the label */
-.st-tab-caret { display: inline-block; width: 8px; margin-left: 4px; font-size: 12px; text-align: center; color: var(--t-text-3); }
 .st-tab.active::after {
   content: '';
   position: absolute;
@@ -222,10 +296,14 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
 }
 .st-tab--decks.active::after { background: var(--t-blue); }
 .st-tab--todos.active::after { background: var(--t-yellow); }
+.st-tabs-slot { margin-left: auto; display: flex; align-items: center; min-width: 0; }
+.st-tabs-slot .st-count-box { flex: 0 1 auto; min-width: 0; }
 
 /* Deck cards wear the blue a deck wears everywhere else, as a header band over bare paper,
    with no frame since the shadow is what lifts the sheet off the page */
-.st-deck-card { background: var(--t-surface); border: none; border-radius: var(--t-r); margin-bottom: var(--t-list-gap); overflow: hidden; box-shadow: var(--t-shadow-sm); }
+.st-deck-card { background: var(--t-surface); border: none; border-radius: var(--t-r); margin-bottom: var(--t-list-gap); overflow: hidden; --t-under-c: color-mix(in srgb, var(--st-deck-band) 80%, var(--t-text)); box-shadow: var(--t-under) var(--t-under-c); }
+/* Opened, the card ends on its white session table instead of the band */
+.st-deck-card:has(.st-table) { --t-under-c: color-mix(in srgb, var(--t-surface) 72%, var(--t-text)); }
 /* Two lines, the same shape a todo row has, the name and its actions up top and the
    readouts underneath with the count on the left and the rest against the right */
 .st-deck-header {
@@ -235,10 +313,8 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
   cursor: pointer;
 }
 .st-deck-line { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--st-deck-band-2); }
-.st-deck-name { font-weight: 700; font-size: 18px; color: var(--st-card-name); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-deck-name { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; font-size: var(--t-item-name-size); color: var(--st-card-name); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* An archived, deleted or merged deck keeps the blue card every other deck has, since its
-   badge and the filter pill's tint already say which it is */
 .st-deck-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--t-text-2); padding: 7px 14px; background: var(--st-deck-band); }
 .st-deck-meta > span { min-width: 0; }
 /* Mirrors the todo meta row, everything but the session count rides the right edge */
@@ -248,8 +324,6 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
 /* No bottom border on the header row, the card frames the table */
 .st-table th { text-align: center; padding: 5px 10px; font-size: 11px; color: var(--t-label); background: var(--st-deck-band); border-bottom: none; font-weight: 800; }
 .st-table td { padding: 9px 10px; border-bottom: 1px solid var(--t-border); vertical-align: middle; text-align: center; color: var(--t-text-2); overflow: hidden; }
-/* A clicked session row highlights a step lighter than the reset line's paper, so the two
-   never read as the same mark */
 .st-table tbody tr.st-row-selected { background: color-mix(in srgb, var(--t-surface-3) 82%, var(--t-surface)); }
 .st-table tr:last-child td { border-bottom: none; }
 /* Column widths for the Deck Sessions table, where an empty spacer takes all the slack so
@@ -262,7 +336,8 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
 .st-table col:nth-child(4) { width: 84px; }
 .st-table col:nth-child(5) { width: auto; }
 .st-table col:nth-child(6) { width: 100px; }
-.st-table col:nth-child(7) { width: 54px; }
+.st-table col:nth-child(7) { width: 78px; }
+.st-table td:last-child { white-space: nowrap; }
 
 /* Badges take a fixed min-width so one and two digit values align across rows */
 .st-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 2px 7px; border-radius: var(--t-r-btn); font-size: 11px; font-weight: 600; }
@@ -270,37 +345,17 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
    alt row landing last would sit against the page and lose its bottom edge */
 .st-row-alt { background: color-mix(in srgb, var(--t-surface-2) 45%, var(--t-surface)); }
 
-/* The archived mark hangs off the left edge of the date rather than sitting in the flow,
-   so the date never moves for it, which means the cell has to stop clipping */
-.st-table td.st-date-cell { font-size: 12px; font-variant-numeric: tabular-nums; overflow: visible; }
-.st-date { position: relative; }
-.st-date-arch { position: absolute; right: calc(100% + 5px); top: 50%; transform: translateY(-50%); display: inline-flex; }
+.st-table td.st-date-cell { font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* The foot of a deck card, its actions on the left and the fortnight pager on the right,
    with the band colour as its only edge so the last session row keeps no border */
 /* Equal 1fr tracks either side of the pager centre it on the card whatever the actions and
    count on the ends measure */
 .st-window-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 7px; padding: 7px 14px; }
-.st-window-actions { display: inline-flex; align-items: center; gap: 7px; }
-.st-window-pager { display: inline-flex; align-items: center; gap: 7px; justify-self: center; }
+.st-window-actions { display: inline-flex; align-items: center; gap: 7px; grid-column: 3; justify-self: end; }
+.st-window-pager { grid-column: 2; display: inline-flex; align-items: center; gap: 7px; justify-self: center; }
 .st-window-label { font-weight: 700; font-size: 12px; color: var(--t-label); }
 
-/* Marks where a reset split the history, which two rows sharing a date would otherwise
-   hide, and it has to be qualified by the table cell rule or that one supplies the colour */
-.st-table td.st-era-divider {
-  text-align: left;
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--t-label);
-  padding: 3px 10px;
-  user-select: none;
-}
-
-/* The reset line takes the same blue the column titles sit on so it reads as part of the
-   card's frame, and the rules either side come off or they would cut the band short */
-.st-era-divider { background: var(--st-deck-band); }
-.st-table tr.st-era-row td,
-.st-table tr:has(+ tr.st-era-row) td { border-bottom: none; }
 /* The pager sits under the table as part of the card's frame, so it takes the header's
    own blue rather than a wash of it */
 .st-window-nav { background: var(--st-deck-band); }
@@ -310,7 +365,7 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
   position: relative;
   width: 100%;
   height: 17px;
-  background: var(--t-border-3);
+  background: #AD8873;
   border-radius: var(--t-r-btn);
   overflow: hidden;
 }
@@ -327,7 +382,7 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
   transform: translate(-50%, -50%);
   font-size: 10px;
   font-weight: 700;
-  color: var(--t-text);
+  color: var(--t-accent-fg);
   white-space: nowrap;
   z-index: 1;
   letter-spacing: 0.02em;
@@ -341,11 +396,20 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
 .st-day-divider::before, .st-day-divider::after { content: ""; flex: 1; height: 2px; background: color-mix(in srgb, var(--t-label) 45%, var(--t-bg)); }
 .st-day-group:first-child .st-day-divider { margin-top: 0; }
 /* Todo rows wear the yellow todos wear everywhere else, unframed like a deck card */
-.st-todo-row { background: var(--t-surface); border: none; border-radius: var(--t-r); overflow: hidden; box-shadow: var(--t-shadow-sm); }
+/* No overflow clip, so an open picker can hang past the card, the bands round their own corners */
+.st-todo-row { background: var(--t-surface); border: none; border-radius: var(--t-r); --t-under-c: color-mix(in srgb, var(--st-todo-band) 80%, var(--t-text)); box-shadow: var(--t-under) var(--t-under-c); }
+/* Opened, the row ends on its light panel instead of the band */
+.st-todo-row:has(.st-todo-expanded) { --t-under-c: color-mix(in srgb, var(--t-panel-fill) 80%, var(--t-text)); }
+.st-todo-row--find { --t-under-c: color-mix(in srgb, var(--st-todo-band) 66%, var(--t-text)); }
+.st-todo-collapsed, .st-todo-collapsed > :first-child { border-top-left-radius: var(--t-r); border-top-right-radius: var(--t-r); }
+.st-todo-row > :last-child, .st-todo-collapsed:last-child > :last-child { border-bottom-left-radius: var(--t-r); border-bottom-right-radius: var(--t-r); }
 /* A collapsed row keeps its name in its own column so it can't push the tags below */
 .st-todo-collapsed { display: flex; flex-direction: column; background: var(--st-todo-band-2); cursor: pointer; }
 .st-todo-line { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--st-todo-band-2); }
-.st-todo-text { font-weight: 700; flex: 1; min-width: 0; font-size: 18px; color: var(--st-card-name); overflow-wrap: anywhere; }
+.st-todo-text { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; flex: 1; min-width: 0; font-size: var(--t-item-name-size); color: var(--st-card-name); overflow-wrap: anywhere; }
+/* Stats rows are smaller than the striped cards on desktop, the phone size */
+html:not(.t-mobile) :is(.st-todo-text, .st-deck-name) { font-size: 21px; }
+html:not(.t-mobile) .st-todo-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-todo-tags { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; padding: 7px 14px; background: var(--st-todo-band); }
 /* The find bar's active match, its top and bottom yellow bands stepped down so the row
    stands out without recoloring the text */
@@ -375,23 +439,27 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
   flex-shrink: 0;
   user-select: none;
 }
-.st-meta-pill--count    { background: #64565A;         color: #fff; }
+.st-meta-pill--count    { background: var(--t-blue);   color: var(--t-accent-fg); }
+.st-meta-pill--unit     { background: var(--t-todo-ink);        color: var(--t-accent-fg); }
 .st-meta-pill--new      { background: var(--t-new);    color: var(--t-accent-fg); }
 .st-meta-pill--promote  { background: var(--t-green);  color: var(--t-accent-fg); }
 .st-meta-pill--demote   { background: var(--t-red-2);  color: var(--t-accent-fg); }
-/* Its own yellow rather than the app's, which sat too close to the todo band behind it */
-.st-meta-pill--time     { background: #B5811F;        color: var(--t-accent-fg); }
+.st-meta-pill--time     { background: var(--t-green);  color: var(--t-accent-fg); }
 .st-meta-pill--ret-good { background: var(--t-green);  color: var(--t-accent-fg); }
-.st-meta-pill--ret-mid  { background: var(--t-amber);  color: var(--t-text); }
+.st-meta-pill--ret-mid  { background: var(--t-amber);  color: var(--t-accent-fg); }
 .st-meta-pill--ret-poor { background: var(--t-red-2);  color: var(--t-accent-fg); }
+.st-meta-pill--ret-none { background: var(--t-text-3); color: var(--t-accent-fg); }
 /* Matches the deck card's bar, the same band and the same strip of actions on the left */
 .st-todo-foot { display: flex; align-items: center; gap: 7px; padding: 7px 14px; background: var(--st-todo-band); }
+.st-todo-foot--actions { justify-content: flex-end; }
+/* The fields scroll inside the entry, so it never outgrows the window and its buttons stay put */
+.st-todo-expanded--editing { max-height: var(--t-edit-max-h); box-sizing: border-box; padding-right: 4px; overflow-y: scroll; }
 /* The body lightens off the muted surface, the same step the table's alt rows take, so
    an open todo reads as paper against the page rather than another tinted panel */
 .st-todo-expanded { padding: 12px 14px; background: var(--t-panel-fill); border-top: 1px solid var(--st-todo-band); }
 /* The last section drops its gap so the space under it equals the padding above the first */
 .st-todo-expanded > .st-todo-section:last-child { margin-bottom: 0; }
-.st-todo-notes { margin: 0; color: var(--t-text-2); white-space: pre-wrap; font-size: 13px; background: var(--t-surface); border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); padding: 9px 12px; }
+.st-todo-notes { overflow-wrap: anywhere; margin: 0; color: var(--t-text-2); white-space: pre-wrap; font-size: 13px; background: var(--t-surface); border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); padding: 9px 12px; }
 
 .st-pill-tag { display: inline-block; padding: 2px 8px; border-radius: var(--t-r-tab); font-size: 10px; font-weight: 600; user-select: none; }
 
@@ -407,36 +475,30 @@ input[type="checkbox"].st-select-check:checked { background-size: 13px; }
 /* Resource names match the deck and notebook bars beside them, and every other name font */
 .st-todo-expanded .st-resource-card-name { font-size: 18px; }
 .st-todo-section-label { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; line-height: 1; color: var(--t-label); margin-bottom: 5px; }
+html:not(.t-mobile) .st-todo-section-label { font-size: 12px; }
 .st-todo-section-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 
-.st-btn-sm { padding: 3px 8px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); font-size: 12px; cursor: pointer; font-family: inherit; font-weight: 600; color: var(--t-btn-fg); box-shadow: none; }
-.st-btn-sm:hover { background: var(--t-btn-h); box-shadow: none; }
-
-/* Archive toggle in the same grey the archived state wears everywhere else, and hover has
-   to name every property it changes or the global button hover paints it mauve */
-/* Each state a step darker than it was, so the old hover is the resting colour and the
-   hover goes deeper again */
-.st-archive-btn { padding: 3px 8px; border: 1px solid #877376; border-radius: var(--t-r-btn); background: #877376; font-size: 12px; cursor: pointer; font-family: inherit; font-weight: 600; color: var(--t-accent-fg); box-shadow: none; white-space: nowrap; }
-.st-archive-btn:hover { background: #6D5B5E; border-color: #6D5B5E; color: var(--t-accent-fg); box-shadow: none; }
+.st-btn-sm { padding: 3px 8px; border: 1px solid var(--t-btn); border-radius: var(--t-r-btn); background: var(--t-btn); font-size: 12px; cursor: pointer; font-family: inherit; font-weight: 600; color: var(--t-btn-fg); box-shadow: var(--t-key-edge); }
+html:not(.t-mobile) .st-btn-sm { padding: 4px 11px; }
+.st-btn-sm:hover { background: var(--t-btn-h); box-shadow: var(--t-key-edge); }
 
 /* Solid fill with a matching border, dead must not read translucent */
-/* Dead pills never change text color, only the box darkens, and the muted ink is set on
-   every state so the global button hover can't leak its white through */
-.st-pill-dead { background: var(--dead-pill); border-color: var(--dead-pill); color: var(--t-text-2); }
-.st-pill.st-pill-dead:hover:not(.active) { background: var(--dead-pill-h); border-color: var(--dead-pill-h); color: var(--t-text-2); }
-/* A selected dead pill darkens its box but keeps the muted text, not the orange fill */
-.st-pill.st-pill-dead.active,
-.st-pill.st-pill-dead.active:hover { background: var(--dead-pill-a); border-color: var(--dead-pill-a); color: var(--t-text-2); }
-
-/* The same step down the dead pills take, the old hover resting and a deeper one under
-   the cursor, with active the darkest of the three */
-.st-pill-dead--archived { --dead-pill: #CDC3BE; --dead-pill-h: #BFB3AD; --dead-pill-a: #B5AAA4; }
-.st-pill-dead--deleted  { --dead-pill: #E5BBAF; --dead-pill-h: #DAA89A; --dead-pill-a: #D09686; }
-.st-pill-dead--merged   { --dead-pill: #CDBBD6; --dead-pill-h: #C2ADCD; --dead-pill-a: #B7A0C4; }
-
-.st-pill-x { margin-left: 7px; font-size: 14px; line-height: 1; opacity: 0.65; }
-.st-pill-x:hover { opacity: 1; }
 
 /* Sits under its own tab via a measured left and top, clamped inside the bar, never reflows */
-.st-plan-del-confirm { position: absolute; z-index: 20; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 6px 8px; background: var(--t-surface); border-radius: var(--t-r); box-shadow: var(--t-shadow-card); font-size: 12px; color: var(--t-text-2); }
-.st-plan-del-confirm button { padding: 4px 11px; font-size: 12px; }
+
+/* Toast level heatmap under the By Time chart */
+.st-heat { position: relative; margin-top: 14px; }
+.st-heat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.st-heat-title { font-size: 11px; color: var(--t-text-3); }
+.st-heat-legend { margin-left: auto; }
+.st-heat-grid { display: grid; justify-content: start; }
+.st-heat-month { font-size: 10px; color: var(--t-text-3); white-space: nowrap; overflow: visible; width: 0; line-height: 12px; }
+.st-heat-day { font-size: 10px; color: var(--t-text-3); line-height: var(--heat-cell); }
+.st-heat-cell { width: var(--heat-cell); height: var(--heat-cell); border-radius: 3px; }
+.st-heat-cell:hover { filter: brightness(0.9); }
+.st-heat-tip {
+  position: absolute; z-index: 20; transform: translate(-50%, calc(-100% - 6px)); pointer-events: none;
+  padding: 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.8); color: #fff;
+  font-size: 12px; line-height: 1.4; white-space: nowrap;
+}
+.st-heat-tip-title { font-weight: 700; }
