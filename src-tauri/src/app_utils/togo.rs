@@ -214,9 +214,41 @@ fn network_err(e: reqwest::Error) -> String {
     "Couldn't reach Toast to Go. Check your connection.".into()
 }
 
-fn storage_err(status: reqwest::StatusCode) -> String {
-    log::error!("togo storage refused a transfer: {status}");
-    format!("Toast to Go storage refused a transfer ({status}). Try again.")
+/// A failed storage request, and whether trying it again could work
+struct Failed {
+    msg: String,
+    again: bool,
+}
+
+impl Failed {
+    fn network(e: reqwest::Error) -> Self {
+        Self { msg: network_err(e), again: true }
+    }
+
+    fn local(msg: impl ToString) -> Self {
+        Self { msg: msg.to_string(), again: false }
+    }
+
+    fn storage(status: reqwest::StatusCode) -> Self {
+        log::error!("togo storage refused a transfer: {status}");
+        Self {
+            msg: format!("Toast to Go storage refused a transfer ({status}). Try again."),
+            again: status.is_server_error() || matches!(status.as_u16(), 408 | 429),
+        }
+    }
+}
+
+const RETRY_WAITS_MS: [u64; 4] = [500, 1000, 2000, 4000];
+
+/// Storage fails a request now and then, so one bad answer doesn't end a push or pull of many files
+async fn retrying<T, F: std::future::Future<Output = Result<T, Failed>>>(attempt: impl Fn() -> F) -> Result<T, String> {
+    for wait in RETRY_WAITS_MS {
+        match attempt().await {
+            Err(e) if e.again => tokio::time::sleep(std::time::Duration::from_millis(wait)).await,
+            done => return done.map_err(|e| e.msg),
+        }
+    }
+    attempt().await.map_err(|e| e.msg)
 }
 
 async fn worker_post<T: serde::de::DeserializeOwned>(
@@ -296,66 +328,79 @@ pub async fn slot_info(id: &str) -> Result<Option<SlotInfo>, String> {
 }
 
 async fn put_bytes(url: &str, bytes: Vec<u8>) -> Result<(), String> {
-    let res = http().put(url).body(bytes).send().await.map_err(network_err)?;
-    if !res.status().is_success() {
-        return Err(storage_err(res.status()));
-    }
-    Ok(())
+    let request = http().put(url).body(bytes);
+    retrying(|| async {
+        let request = request.try_clone().ok_or_else(|| Failed::local("Couldn't read the database to send."))?;
+        let res = request.send().await.map_err(Failed::network)?;
+        if !res.status().is_success() {
+            return Err(Failed::storage(res.status()));
+        }
+        Ok(())
+    })
+    .await
 }
 
 async fn put_file(url: &str, path: &Path, size: u64) -> Result<(), String> {
-    let file = tokio::fs::File::open(path)
-        .await
-        .map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
-    let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
-    let res = http()
-        .put(url)
-        .header(reqwest::header::CONTENT_LENGTH, size)
-        .body(body)
-        .send()
-        .await
-        .map_err(network_err)?;
-    if !res.status().is_success() {
-        return Err(storage_err(res.status()));
-    }
-    Ok(())
+    retrying(|| async {
+        let file = tokio::fs::File::open(path)
+            .await
+            .map_err(|e| Failed::local(format!("Couldn't read {}: {e}", path.display())))?;
+        let body = reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file));
+        let res = http()
+            .put(url)
+            .header(reqwest::header::CONTENT_LENGTH, size)
+            .body(body)
+            .send()
+            .await
+            .map_err(Failed::network)?;
+        if !res.status().is_success() {
+            return Err(Failed::storage(res.status()));
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Streams a download to disk, refusing anything past the expected size
 async fn get_file(url: &str, dest: &Path, expected: Option<u64>) -> Result<reqwest::header::HeaderMap, String> {
-    let mut res = http().get(url).send().await.map_err(network_err)?;
-    if !res.status().is_success() {
-        return Err(storage_err(res.status()));
-    }
-    let headers = res.headers().clone();
-    let cap = expected.unwrap_or(MAX_UNPACKED_BYTES);
-    let mut file = tokio::fs::File::create(dest).await.map_err(|e| e.to_string())?;
-    let mut written: u64 = 0;
-    while let Some(chunk) = res.chunk().await.map_err(network_err)? {
-        written += chunk.len() as u64;
-        if written > cap {
-            return Err("A downloaded file was larger than expected.".into());
+    retrying(|| async {
+        let mut res = http().get(url).send().await.map_err(Failed::network)?;
+        if !res.status().is_success() {
+            return Err(Failed::storage(res.status()));
         }
-        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    tokio::io::AsyncWriteExt::flush(&mut file).await.map_err(|e| e.to_string())?;
-    if expected.is_some_and(|n| n != written) {
-        return Err("A downloaded file was smaller than expected.".into());
-    }
-    Ok(headers)
+        let headers = res.headers().clone();
+        let cap = expected.unwrap_or(MAX_UNPACKED_BYTES);
+        let mut file = tokio::fs::File::create(dest).await.map_err(Failed::local)?;
+        let mut written: u64 = 0;
+        while let Some(chunk) = res.chunk().await.map_err(Failed::network)? {
+            written += chunk.len() as u64;
+            if written > cap {
+                return Err(Failed::local("A downloaded file was larger than expected."));
+            }
+            tokio::io::AsyncWriteExt::write_all(&mut file, &chunk).await.map_err(Failed::local)?;
+        }
+        tokio::io::AsyncWriteExt::flush(&mut file).await.map_err(Failed::local)?;
+        if expected.is_some_and(|n| n != written) {
+            return Err(Failed::local("A downloaded file was smaller than expected."));
+        }
+        Ok(headers)
+    })
+    .await
 }
 
 async fn get_index(url: &str) -> Result<Option<(String, MediaSet)>, String> {
-    let res = http().get(url).send().await.map_err(network_err)?;
-    if res.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
-    }
-    if !res.status().is_success() {
-        return Err(storage_err(res.status()));
-    }
-    let text = res.text().await.map_err(network_err)?;
+    let text = retrying(|| async {
+        let res = http().get(url).send().await.map_err(Failed::network)?;
+        if res.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !res.status().is_success() {
+            return Err(Failed::storage(res.status()));
+        }
+        res.text().await.map(Some).map_err(Failed::network)
+    })
+    .await?;
+    let Some(text) = text else { return Ok(None) };
     parse_index(&text).map(Some)
 }
 
@@ -1258,6 +1303,56 @@ mod tests {
         });
         let (dst, mut dconn) = make_app("2026-07-14");
         local_pull(dst.path(), &mut dconn, &old, &local_media(src.path()), &[]).unwrap();
+    }
+
+    /// Answers each connection with the next status, and counts the requests it got
+    fn storage_that_answers(statuses: &'static [&'static str]) -> (String, std::sync::Arc<AtomicUsize>) {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/f", server.local_addr().unwrap());
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = hits.clone();
+        std::thread::spawn(move || {
+            for status in statuses {
+                let (mut conn, _) = server.accept().unwrap();
+                let mut got = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !got.windows(4).any(|w| w == b"\r\n\r\n") || (got.starts_with(b"PUT") && !got.ends_with(b"hello")) {
+                    let n = conn.read(&mut buf).unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    got.extend_from_slice(&buf[..n]);
+                }
+                seen.fetch_add(1, Ordering::SeqCst);
+                write!(conn, "HTTP/1.1 {status}\r\ncontent-length: 5\r\nconnection: close\r\n\r\nhello").unwrap();
+            }
+        });
+        (url, hits)
+    }
+
+    #[tokio::test]
+    async fn a_busy_storage_answer_is_tried_again_and_a_refusal_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        fs::write(&file, b"hello").unwrap();
+
+        let (url, hits) = storage_that_answers(&["500 Internal Server Error", "503 Service Unavailable", "200 OK"]);
+        put_file(&url, &file, 5).await.unwrap();
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
+
+        let (url, hits) = storage_that_answers(&["500 Internal Server Error", "200 OK"]);
+        put_bytes(&url, b"hello".to_vec()).await.unwrap();
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+
+        let (url, _) = storage_that_answers(&["500 Internal Server Error", "200 OK"]);
+        let dest = dir.path().join("b.png");
+        get_file(&url, &dest, Some(5)).await.unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), b"hello");
+
+        let (url, hits) = storage_that_answers(&["403 Forbidden", "200 OK"]);
+        assert!(put_file(&url, &file, 5).await.unwrap_err().contains("403"));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 
     #[test]
