@@ -129,7 +129,7 @@ function ResourcePill({ resource }) {
 // Study Timer, module-level so timers survive navigation, with elapsed time in localStorage
 // so closing the app pauses each timer and it restores on relaunch
 
-export const TIMER_STORE_KEY = "toast-study-timers";
+const TIMER_STORE_KEY = "toast-study-timers";
 
 function loadStudyTimers() {
     try {

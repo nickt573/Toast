@@ -1,18 +1,26 @@
-import { useState, useEffect, useCallback } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { askUser } from "../askUser";
+import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import { loggedInvoke, logError } from "../logger";
+import { once, whileAsking } from "../once";
+import { holdAwake } from "../mobile/keepAwake";
+import { fmtDate } from "../daySettings";
 import { togoLock } from "../togoLock";
-import { BusyOverlay } from "../UIUtils";
-import { TIMER_STORE_KEY } from "../Homepage";
+import { BusyOverlay, ConfirmDelete, LoadFailed } from "../UIUtils";
+import { dropAllStudyTimers } from "../Homepage";
+import { forgetAllDeckCats } from "../Plans/PlanUtils";
+import { IS_MOBILE } from "../platform";
+import { useMobileBack } from "../mobile/backStack";
 import "./ToGo.css";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DOTS = "••••••••-••••-••••-••••-••••••••••••";
 
 const CLOSE_OPTIONS = [
-  { value: "always", label: "Always push",   hint: "Push every time Toast closes." },
-  { value: "ask",    label: "Ask me",        hint: "Offer a push each time Toast closes." },
-  { value: "never",  label: "Never push",         hint: "Only push when I press the button." },
+  { value: "always", label: "Always push" },
+  { value: "ask",    label: "Ask me" },
+  { value: "never",  label: "Never push" },
 ];
 
 // Clipboard API is unreliable in WebKitGTK; fall back to a scratch textarea.
@@ -93,30 +101,81 @@ function MaskedId({ id, onCopied, action }) {
   );
 }
 
+// Keeps the last file counts so later stages can still say what moved
+export function useTogoProgress(active) {
+  const [progress, setProgress] = useState(null);
+  useEffect(() => {
+    if (!active) { setProgress(null); return; }
+    const pending = listen("togo-progress", (e) => setProgress((prev) => {
+      const p = e.payload;
+      const counts = p.phase === "upload" || p.phase === "download" ? p : prev?.counts ?? null;
+      return { ...p, counts };
+    }));
+    return () => { pending.then((unlisten) => unlisten()); };
+  }, [active]);
+  return progress;
+}
+
+const fileCount = (n) => `${n.toLocaleString()} ${n === 1 ? "file" : "files"}`;
+
+export function togoProgressNote(p) {
+  const tail = IS_MOBILE ? "Keep Toast open until this finishes." : "Please don't shut down your computer.";
+  if (!p || p.phase === "check") return `Checking what changed. ${tail}`;
+  const c = p.counts;
+  const removed = c?.removed ? `, ${c.removed.toLocaleString()} removed` : "";
+  let media = "";
+  if (c && c.total === 0) media = `No new media${removed}.`;
+  else if (c && p.phase === c.phase) media = `${c.phase === "upload" ? "Uploading" : "Downloading"} ${c.done.toLocaleString()} of ${fileCount(c.total)}${removed}.`;
+  else if (c) media = `${c.phase === "upload" ? "Uploaded" : "Downloaded"} ${fileCount(c.total)}${removed}.`;
+  const step = p.phase === "commit" ? "Saving to Toast to Go." : p.phase === "swap" ? "Swapping in your data." : "";
+  return [media, step, tail].filter(Boolean).join(" ");
+}
+
+// True when a is a later x.y.z than b
+function newerVersion(a, b) {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+// The database was swapped underneath, and timers and filters are kept by ids of the old one.
+// Reloads rather than relaunches, since a restart kills the vite server under `tauri dev`
+function reloadSwapped() {
+  dropAllStudyTimers();
+  forgetAllDeckCats();
+  window.location.reload();
+}
+
 export default function ToGo({ setToast }) {
   const [cfg, setCfg] = useState(null);
   const [pullId, setPullId] = useState("");
   const [pullShown, setPullShown] = useState(false);
+  // The spinner steps aside while the pull question is up
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState("");
   // Which code is pulling, so only its own button reads Pulling
   const [pullingKey, setPullingKey] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editingLabel, setEditingLabel] = useState("");
+  const progress = useTogoProgress(!!busy);
+  useEffect(() => (IS_MOBILE && busy ? holdAwake() : undefined), [busy]);
 
+  const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     try {
       setCfg(await loggedInvoke("get_togo_config"));
+      setFailed(false);
     } catch (e) {
       logError("get_togo_config", e);
-      setToast("Couldn't load Toast to Go.", "error");
+      setFailed(true);
     }
-  }, [setToast]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  async function push() {
+  const push = () => once(async () => {
     if (busy) return;
-    setBusy("Pushing…");
+    setBusy("Pushing...");
     togoLock.active = true;
     try {
       await loggedInvoke("push_package");
@@ -129,9 +188,27 @@ export default function ToGo({ setToast }) {
       togoLock.active = false;
       setBusy("");
     }
-  }
+  });
 
-  async function pull(raw, key) {
+  // Called from the question's Yes, once the database has the older data back
+  const restore = async () => {
+    setBusy("Restoring...");
+    togoLock.active = true;
+    try {
+      await loggedInvoke("restore_before_pull");
+      reloadSwapped();
+      return;
+    } catch (e) {
+      logError("restore_before_pull", e);
+      setToast(String(e), "error");
+    } finally {
+      togoLock.active = false;
+      setBusy("");
+    }
+    await load();
+  };
+
+  const pull = (raw, key) => once(async () => {
     if (busy) return;
     const id = raw.trim();
     if (!UUID_RE.test(id)) {
@@ -139,30 +216,41 @@ export default function ToGo({ setToast }) {
       return;
     }
 
-    setBusy("Pulling…");
+    setBusy("Pulling...");
     setPullingKey(key ?? id);
-    togoLock.active = true;
     try {
       const slot = await loggedInvoke("slot_exists", { id });
       if (!slot) {
-        setToast("No package found for that ID.", "error");
+        setToast("No data was found at that ID.", "error");
+        return;
+      }
+      const [mine, today] = await Promise.all([getVersion(), loggedInvoke("get_current_date")]);
+      // Packages pushed by older versions carry no date or version, and the pull itself still checks both
+      if (slot.version && newerVersion(slot.version, mine)) {
+        setToast(`That data was pushed from Toast ${slot.version}, but this ${IS_MOBILE ? "phone" : "computer"} is on ${mine}. Update Toast before pulling it.`, "error");
+        return;
+      }
+      if (slot.date && slot.date > today) {
+        setToast(`That data is from ${fmtDate(slot.date)}, but this ${IS_MOBILE ? "phone" : "computer"} is still on ${fmtDate(today)}. ${IS_MOBILE ? "Tap the refresh arrow" : "Use Refresh Date"} on Home before pulling it.`, "error");
         return;
       }
       const pushed = timeAgo(slot.uploaded);
-      const what = `${fmtSize(slot.size)} package${pushed ? ` pushed ${pushed}` : ""}`;
-
-      const ok = await ask(
-        `This erases everything in this copy of Toast (every deck, note, plan, and stat) and replaces it with the ${what} at that ID. This cannot be undone.`,
-        { title: "Replace all local data?", kind: "warning", okLabel: "Replace everything", cancelLabel: "Cancel" }
-      );
+      const older = slot.date && slot.date < today;
+      setAsking(true);
+      const ok = await whileAsking(() => askUser({
+        title: "Pull",
+        danger: true,
+        text: <>
+          Everything in this copy of Toast will be replaced by the data {pushed ? <>pushed <b>{pushed}</b></> : "at that ID"} ({fmtSize(slot.size)}).
+          {older ? ` It's dated ${fmtDate(slot.date)}, and this copy is already on ${fmtDate(today)}, so it's older.` : ""} What you have now is saved on this {IS_MOBILE ? "phone" : "computer"} first, and Restore brings it back. Pull?
+        </>,
+      })) === "yes";
+      setAsking(false);
       if (!ok) return;
+      togoLock.active = true;
 
       await loggedInvoke("pull_package", { id });
-      // Study timers are keyed by plan id; the pulled db has its own.
-      try { localStorage.removeItem(TIMER_STORE_KEY); } catch { /* non-fatal */ }
-      // Reload, not relaunch(): the Rust side already swapped the db, and a
-      // process restart kills the vite server under `tauri dev`.
-      window.location.reload();
+      reloadSwapped();
       return;
     } catch (e) {
       logError("pull_package", e);
@@ -172,7 +260,7 @@ export default function ToGo({ setToast }) {
       setBusy("");
       setPullingKey(null);
     }
-  }
+  });
 
   async function setClose(value) {
     try {
@@ -188,45 +276,57 @@ export default function ToGo({ setToast }) {
     setEditingLabel(r.label ?? "");
   }
 
-  async function confirmRename(id) {
+  // Nothing saves until Save or Enter, so leaving the field keeps the old name
+  const cancelRename = () => setEditingId(null);
+  useMobileBack(editingId !== null, cancelRename);
+
+  const confirmRename = (id) => once(async () => {
     setEditingId(null);
     try {
       setCfg(await loggedInvoke("label_recent_pull", { id, label: editingLabel }));
     } catch (e) {
       logError("label_recent_pull", e);
+      setToast("Couldn't save that name.", "error");
     }
-  }
+  });
 
-  async function forget(id) {
+  const forget = (id) => once(async () => {
     try {
       setCfg(await loggedInvoke("forget_recent_pull", { id }));
     } catch (e) {
       logError("forget_recent_pull", e);
     }
-  }
+  });
 
   const copied = ok => setToast(ok ? "ID copied." : "Couldn't copy.", ok ? "info" : "error");
 
-  if (!cfg) return null;
+  // Some phone webviews refuse clipboard reads, so the field takes over with a long-press paste
+  const pullInputRef = useRef(null);
+  const pasteId = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) { setPullId(text); return; }
+      setToast("The clipboard is empty.", "warn");
+    } catch {
+      pullInputRef.current?.focus();
+      setToast("Long-press the field to paste.", "warn");
+    }
+  };
+
+  if (!cfg) {
+    return failed && (
+      <div className="togo-root"><div className="togo-body"><div className="togo-inner"><LoadFailed what="Toast to Go settings" onRetry={() => once(load)} /></div></div></div>
+    );
+  }
 
   return (
     <div className="togo-root">
-      {busy && (
+      {busy && !asking && (
         <BusyOverlay
-          title={busy === "Pulling…" ? "Pulling from Toast to Go…" : "Pushing to Toast to Go…"}
-          note="This can take a moment, hang tight. Please don't shut down your computer."
+          title={busy === "Restoring..." ? "Restoring your data..." : busy === "Pulling..." ? "Pulling from Toast to Go..." : "Pushing to Toast to Go..."}
+          note={busy === "Restoring..." ? undefined : togoProgressNote(progress)}
         />
       )}
-      <header className="togo-header">
-        <h2>Toast to Go</h2>
-        {cfg && (
-          <span className="hdr-context">
-            {cfg.last_push ? `Last pushed ${timeAgo(cfg.last_push)}` : "Never pushed"}
-            {cfg.last_pull && ` · Last pulled ${timeAgo(cfg.last_pull)}`}
-          </span>
-        )}
-      </header>
-
       <div className="togo-body">
         <div className="togo-inner">
           <section className="togo-card">
@@ -240,7 +340,7 @@ export default function ToGo({ setToast }) {
               onCopied={copied}
               action={
                 <button className="primary" onClick={push} disabled={!!busy}>
-                  {busy === "Pushing…" ? busy : "Push"}
+                  {busy === "Pushing..." ? busy : "Push"}
                 </button>
               }
             />
@@ -254,10 +354,11 @@ export default function ToGo({ setToast }) {
           <section className="togo-card">
             <h3>Pull</h3>
             <p className="togo-blurb">
-              Paste an ID from another machine to bring its data here.
+              {IS_MOBILE ? "Paste an ID from your computer or another phone to bring its data here." : "Paste an ID from another device to bring its data here."}
             </p>
             <div className="togo-id">
               <input
+                ref={IS_MOBILE ? pullInputRef : undefined}
                 className="togo-input"
                 type={pullShown ? "text" : "password"}
                 placeholder="Toast to Go ID"
@@ -275,13 +376,19 @@ export default function ToGo({ setToast }) {
               >
                 <EyeIcon open={pullShown} />
               </button>
+              {IS_MOBILE && (
+                <button className="togo-icon-btn" onClick={pasteId} disabled={!!busy} aria-label="Paste ID">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <rect x="6" y="4" width="12" height="17" rx="2" />
+                    <path d="M9 4V3h6v1" />
+                    <path d="M9 11h6M9 15h4" />
+                  </svg>
+                </button>
+              )}
               <button className="danger" onClick={() => pull(pullId, "input")} disabled={!!busy || !pullId}>
-                {pullingKey === "input" ? "Pulling…" : "Pull"}
+                {pullingKey === "input" ? "Pulling..." : "Pull"}
               </button>
             </div>
-            <p className="togo-note togo-warn">
-              Pulling replaces everything in this copy of Toast, so it is highly recommended that you push before pulling.
-            </p>
           </section>
 
           <section className="togo-card">
@@ -301,49 +408,67 @@ export default function ToGo({ setToast }) {
                         onChange={e => setEditingLabel(e.target.value)}
                         onKeyDown={e => {
                           if (e.key === "Enter") confirmRename(r.id);
-                          if (e.key === "Escape") setEditingId(null);
+                          if (e.key === "Escape") cancelRename();
                         }}
-                        onBlur={() => confirmRename(r.id)}
                       />
                     ) : (
                       <button className="togo-label" onClick={() => startRename(r)} title="Rename">
                         {r.label || "Unnamed"}
                       </button>
                     )}
-                    <MaskedId id={r.id} onCopied={copied} />
+                    {IS_MOBILE && editingId === r.id ? (
+                      <span className="m-togo-rename">
+                        <button className="primary" onClick={() => confirmRename(r.id)}>Save</button>
+                        <button onClick={cancelRename}>Cancel</button>
+                      </span>
+                    ) : (
+                      <MaskedId id={r.id} onCopied={copied} />
+                    )}
                     <span className="togo-meta">pulled {timeAgo(r.pulled_at)}</span>
-                    <button className="danger togo-btn-sm" onClick={() => pull(r.id, r.id)} disabled={!!busy}>
-                      {pullingKey === r.id ? "Pulling…" : "Pull"}
-                    </button>
-                    <button
-                      className="togo-icon-btn"
-                      onClick={() => forget(r.id)}
-                      aria-label="Forget this ID"
-                      title="Forget"
-                    >
-                      ×
-                    </button>
+                    {editingId === r.id ? (!IS_MOBILE && (<>
+                      <button className="primary togo-btn-sm" onClick={() => confirmRename(r.id)}>Save</button>
+                      <button className="togo-btn-sm" onClick={cancelRename}>Cancel</button>
+                    </>)) : (<>
+                      <button className="danger togo-btn-sm" onClick={() => pull(r.id, r.id)} disabled={!!busy}>
+                        {pullingKey === r.id ? "Pulling..." : "Pull"}
+                      </button>
+                      <ConfirmDelete className="togo-icon-btn" label="Forget this ID" title="Forget" glyph="×" name={r.label || "Unnamed"}
+                        ask="The ID leaves this list permanently. Forget?" onConfirm={() => forget(r.id)} />
+                    </>)}
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <section className="togo-card">
-            <h3>When Toast closes...</h3>
-            <div className="togo-choices">
-              {CLOSE_OPTIONS.map(o => (
-                <button
-                  key={o.value}
-                  className={`togo-choice${cfg.close_behavior === o.value ? " active" : ""}`}
-                  onClick={() => setClose(o.value)}
-                >
-                  <span className="togo-choice-label">{o.label}</span>
-                  <span className="togo-choice-hint">{o.hint}</span>
-                </button>
-              ))}
-            </div>
-          </section>
+          {cfg.last_backup && (
+            <section className="togo-card">
+              <h3>Restore</h3>
+              <p className="togo-blurb">Restore your data to before your last pull.</p>
+              <div className="togo-restore">
+                <span className="togo-meta">Last pulled {timeAgo(cfg.last_backup)}</span>
+                <ConfirmDelete label="Restore" name="Restore" onConfirm={restore} disabled={!!busy}
+                  ask={<>Everything in this copy of Toast goes back to how it was right before your pull on <b className="t-count">{fmtDate(cfg.last_backup.slice(0, 10))}</b>. Anything you studied since then is replaced. Restore?</>} />
+              </div>
+            </section>
+          )}
+
+          {!IS_MOBILE && (
+            <section className="togo-card togo-close">
+              <h3>When Toast closes...</h3>
+              <div className="togo-choices">
+                {CLOSE_OPTIONS.map(o => (
+                  <button
+                    key={o.value}
+                    className={`togo-choice${cfg.close_behavior === o.value ? " active" : ""}`}
+                    onClick={() => setClose(o.value)}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>
