@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import toastBridge from "./devtools/bridge/plugin.js";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -40,7 +41,7 @@ const hoverOnlyWhereHoverable = {
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-  plugins: [react(), ...(mobile ? [mobileHtml] : [])],
+  plugins: [react(), ...(mobile ? [mobileHtml] : []), toastBridge()],
 
   // Phone builds keep their own dep cache so a phone dev server never invalidates the desktop one
   cacheDir: mobile ? "node_modules/.vite-mobile" : "node_modules/.vite",

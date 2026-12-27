@@ -165,6 +165,10 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(guard_commands(tauri::generate_handler![
+            #[cfg(all(debug_assertions, target_os = "macos"))]
+            app_utils::look::look_input,
+            #[cfg(all(debug_assertions, target_os = "macos"))]
+            app_utils::look::look_snapshot,
             commands::plans::create_plan,
             commands::plans::get_plans,
             commands::plans::get_plan_summaries,

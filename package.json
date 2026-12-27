@@ -13,7 +13,9 @@
     "android": "node scripts/android.mjs",
     "end-android": "node scripts/end-android.mjs",
     "ios": "node scripts/ios.mjs",
-    "end-ios": "node scripts/end-ios.mjs"
+    "end-ios": "node scripts/end-ios.mjs",
+    "look": "node devtools/look.mjs",
+    "sample": "node devtools/sample.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
