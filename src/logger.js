@@ -4,10 +4,10 @@ import { error as writeToLog } from "@tauri-apps/plugin-log";
 const MAX = 30;
 const crumbs = [];
 
-export async function loggedInvoke(command, args) {
+export async function loggedInvoke(command, args, options) {
     crumbs.push({ ts: Date.now(), command });
     if (crumbs.length > MAX) crumbs.shift();
-    return invoke(command, args);
+    return invoke(command, args, options);
 }
 
 export async function logError(context, error) {
