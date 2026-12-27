@@ -34,3 +34,9 @@ pub fn read_audio_b64(path: String, state: tauri::State<AppState>) -> Result<Str
     let bytes = std::fs::read(full).map_err(|e| e.to_string())?;
     Ok(BASE64_STANDARD.encode(&bytes))
 }
+
+#[tauri::command]
+pub fn export_page_audio(path: String, dest: String, state: tauri::State<AppState>) -> Result<(), String> {
+    let full = crate::app_utils::paths::stored_media_file(&state.app_dir, &path).ok_or("not a stored media file")?;
+    std::fs::copy(full, dest).map(|_| ()).map_err(|e| e.to_string())
+}

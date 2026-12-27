@@ -229,6 +229,7 @@ pub fn run() {
             commands::pages::update_page,
             commands::pages::delete_page,
             commands::pages::read_audio_b64,
+            commands::pages::export_page_audio,
             commands::srs::add_group_to_plan,
             commands::srs::remove_group_from_plan,
             commands::srs::get_plan_srs_groups,
