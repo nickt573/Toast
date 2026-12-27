@@ -127,3 +127,19 @@ pub fn delete_notebook(id: i64, state: tauri::State<AppState>) -> Result<(), Str
     let conn = state.db();
     delete::delete_notebook(id, &conn, &state.app_dir).map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub fn get_card_layout(group_id: i64, state: tauri::State<AppState>) -> Result<Option<String>, String> {
+    let conn = state.db();
+    read::get_card_layout(group_id, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_card_layout(
+    group_id: i64,
+    layout: Option<String>,
+    state: tauri::State<AppState>,
+) -> Result<(), String> {
+    let conn = state.db();
+    update::set_card_layout(group_id, layout, &conn).map_err(|e| e.to_string())
+}

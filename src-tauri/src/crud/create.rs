@@ -1158,6 +1158,24 @@ mod stat_row_tests {
     }
 
     #[test]
+    fn duplicate_and_merge_keep_the_card_layout() {
+        let mut conn = setup();
+        conn.execute(r#"UPDATE "group" SET card_layout = 'L' WHERE id = 1"#, []).unwrap();
+        let layout = |conn: &Connection, id: i64| crate::crud::read::get_card_layout(id, conn).unwrap();
+
+        let copy = duplicate_deck(1, "copy".into(), false, &mut conn, std::path::Path::new("/tmp/toast-test")).unwrap();
+        assert_eq!(layout(&conn, copy.id).as_deref(), Some("L"));
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
+        assert_eq!(layout(&conn, merged.id).as_deref(), Some("L"));
+        // The first deck's layout wins, and the second's fills in when the first has none
+        conn.execute_batch(r#"INSERT INTO "group" (id, name, group_type, card_layout) VALUES (50, 'x', 'deck', 'X'), (51, 'y', 'deck', NULL)"#).unwrap();
+        let merged = merge_decks(50, merged.id, "j2".into(), true, &mut conn).unwrap();
+        assert_eq!(layout(&conn, merged.id).as_deref(), Some("X"));
+        let merged = merge_decks(51, merged.id, "j3".into(), true, &mut conn).unwrap();
+        assert_eq!(layout(&conn, merged.id).as_deref(), Some("X"));
+    }
+
+    #[test]
     fn merging_a_merged_deck_keeps_its_order() {
         let mut conn = setup();
         for (deck, name) in [(1, "a"), (2, "b")] {

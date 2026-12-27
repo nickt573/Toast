@@ -180,6 +180,8 @@ pub fn run() {
             commands::todos::uncomplete_todo,
             commands::todos::log_free_todo,
             commands::groups::get_groups,
+            commands::groups::get_card_layout,
+            commands::groups::set_card_layout,
             commands::groups::get_unassigned_groups,
             commands::groups::create_deck,
             commands::groups::merge_decks,

@@ -1065,6 +1065,10 @@ mod leech_tests {
     }
 }
 
+pub fn get_card_layout(group_id: i64, conn: &Connection) -> Result<Option<String>> {
+    conn.query_row(r#"SELECT card_layout FROM "group" WHERE id = ?1"#, [group_id], |r| r.get(0))
+}
+
 #[cfg(test)]
 mod resource_order_tests {
     #[test]

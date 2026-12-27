@@ -157,6 +157,14 @@ pub fn place_todo(todo_id: i64, position: i64, tx: &Connection) -> Result<()> {
     Ok(())
 }
 
+pub fn set_card_layout(group_id: i64, layout: Option<String>, conn: &Connection) -> Result<()> {
+    conn.execute(
+        r#"UPDATE "group" SET card_layout = ?1 WHERE id = ?2"#,
+        rusqlite::params![layout, group_id],
+    )?;
+    Ok(())
+}
+
 pub fn update_deck(deck: Group, conn: &Connection) -> Result<()> {
     conn.execute(
         r#"
