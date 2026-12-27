@@ -37,19 +37,13 @@ uuid = { version = "1", features = ["v4"] }
 # deflate only: the C backends (lzma/bzip2/zstd) break cross-checks to windows-msvc
 zip = { version = "2", default-features = false, features = ["deflate"] }
 chrono = "0.4.44"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["fs"] }
+tokio-util = { version = "0.7", features = ["io"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-
-# Used to set the Dock icon at runtime so macOS 26+ shows the transparent
-# toast shape instead of compositing the bundled .icns onto a grey squircle
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSImage", "NSResponder"] }
-objc2-foundation = { version = "0.3", features = ["NSData"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
 webkit2gtk = "2.0"
@@ -57,3 +51,22 @@ webkit2gtk = "2.0"
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
 
+# Only the dev build's look tool uses these; they are already in the tree through wry
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSProcessInfo", "NSRange", "NSArray"] }
+objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSResponder", "NSView", "NSWindow", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSTextInputClient", "NSScreen", "objc2-core-graphics"] }
+objc2-web-kit = { version = "0.3", features = ["WKWebView", "WKSnapshotConfiguration", "block2", "objc2-app-kit"] }
+objc2-core-graphics = { version = "0.3", features = ["CGEvent", "CGEventTypes"] }
+objc2-core-foundation = { version = "0.3", features = ["CFCGTypes"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring"] }

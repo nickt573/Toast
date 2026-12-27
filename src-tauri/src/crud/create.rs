@@ -1,7 +1,8 @@
+use crate::app_utils::card_media::{media_json, parse_media, require_a_side, store_media};
 use crate::app_utils::duplicate_media::{
-    copy_html_media, copy_media_opt, copy_page_content_media, remove_copied_files,
+    copy_html_media, copy_media_file, copy_media_opt, copy_page_content_media, remove_copied_files,
 };
-use crate::app_utils::{manage_img::*, save_audio::*, save_img::*};
+use crate::app_utils::manage_img::*;
 use crate::crud::{
     models::*,
     read::get_card,
@@ -10,6 +11,19 @@ use crate::crud::{
 use rusqlite::{Connection, Result};
 use std::collections::HashMap;
 use std::path::Path;
+
+/// The most cards one deck can hold.
+pub const MAX_DECK_CARDS: i64 = 9_999;
+
+/// Refuses adding cards a deck has no room for.
+pub fn require_deck_room(group_id: i64, adding: i64, conn: &Connection) -> Result<()> {
+    let have: i64 = conn.query_row("SELECT COUNT(*) FROM card WHERE group_id = ?1", [group_id], |r| r.get(0))?;
+    if have + adding <= MAX_DECK_CARDS {
+        Ok(())
+    } else {
+        Err(rusqlite::Error::InvalidParameterName("deck is full".into()))
+    }
+}
 
 pub fn create_plan(name: &str, conn: &mut Connection) -> Result<Plan> {
     conn.execute(
@@ -37,22 +51,40 @@ pub fn create_todo(todo: NewTodo, conn: &mut Connection) -> Result<Todo> {
         .weekday()
         .num_days_from_sunday();
     let is_disabled = (todo.frequency & (1 << weekday)) == 0;
+    crate::crud::categories::check_mask(todo.plan_id, todo.category, conn)?;
+    crate::crud::update::check_variant_plan(todo.plan_id, todo.variant_id, conn)?;
 
+    // One transaction, so a todo never exists without the links and order it was given
+    let tx = conn.transaction()?;
+    let conn = &tx;
     conn.execute(
         r#"
-        INSERT INTO todo (plan_id, text, frequency, category, is_done, is_disabled)
-        VALUES (?1, ?2, ?3, ?4, FALSE, ?5)
+        INSERT INTO todo (plan_id, text, frequency, category, is_done, is_disabled, variant_id, position)
+        VALUES (?1, ?2, ?3, ?4, FALSE, ?5, ?6,
+            (SELECT COALESCE(MAX(position), 0) + 1 FROM todo WHERE plan_id = ?1))
         "#,
         rusqlite::params![
             todo.plan_id,
             todo.text,
             todo.frequency,
             todo.category,
-            is_disabled
+            is_disabled,
+            todo.variant_id
         ],
     )?;
 
     let id = conn.last_insert_rowid();
+    for group_id in &todo.group_ids {
+        conn.execute("INSERT OR IGNORE INTO todo_group (todo_id, group_id) VALUES (?1, ?2)", [id, *group_id])?;
+    }
+    for resource_id in &todo.resource_ids {
+        conn.execute("INSERT OR IGNORE INTO todo_resource (todo_id, resource_id) VALUES (?1, ?2)", [id, *resource_id])?;
+    }
+    if let Some(position) = todo.position {
+        crate::crud::update::place_todo(id, position, conn)?;
+    }
+    let position: i64 = conn.query_row("SELECT position FROM todo WHERE id = ?1", [id], |r| r.get(0))?;
+    tx.commit()?;
 
     Ok(Todo {
         id,
@@ -63,15 +95,17 @@ pub fn create_todo(todo: NewTodo, conn: &mut Connection) -> Result<Todo> {
         is_done: false,
         is_disabled,
         is_skipped: false,
-        position: None,
+        position,
+        variant_id: todo.variant_id,
+        unit_label: None,
+        unit_plural: None,
     })
 }
 
 // Every deck owns a scheduler from birth so plan_id alone marks plan membership
 fn create_deck_scheduler(group_id: i64, conn: &Connection) -> Result<()> {
     conn.execute(
-        r#"INSERT INTO scheduler (group_id, max_new, max_review, can_overflow, last_synced_date)
-           VALUES (?1, 20, 50, FALSE, (SELECT date FROM app_date WHERE id = 0))"#,
+        "INSERT INTO scheduler (group_id, max_new, max_review, can_overflow) VALUES (?1, 20, 50, FALSE)",
         [group_id],
     )?;
     Ok(())
@@ -103,29 +137,75 @@ pub fn create_deck(name: String, conn: &Connection) -> Result<Group> {
     })
 }
 
+fn repoint_group_refs(
+    conn: &Connection,
+    a_id: i64,
+    b_id: i64,
+    new_id: i64,
+    new_name: &str,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE OR IGNORE todo_group SET group_id = ?1 WHERE group_id IN (?2, ?3)",
+        rusqlite::params![new_id, a_id, b_id],
+    )?;
+    conn.execute(
+        "DELETE FROM todo_group WHERE group_id IN (?1, ?2)",
+        rusqlite::params![a_id, b_id],
+    )?;
+    conn.execute(
+        "UPDATE todo_stat_group SET group_id = ?1, origin_group_id = ?1, group_name = ?2 WHERE group_id IN (?3, ?4)",
+        rusqlite::params![new_id, new_name, a_id, b_id],
+    )?;
+    conn.execute(
+        "DELETE FROM todo_stat_group WHERE group_id = ?1 AND rowid NOT IN
+            (SELECT MIN(rowid) FROM todo_stat_group WHERE group_id = ?1 GROUP BY stat_id, page_id)",
+        [new_id],
+    )?;
+    Ok(())
+}
+
+/// A merge screen can still name something deleted after it opened
+fn require_groups(ids: [i64; 2], group_type: &str, conn: &Connection) -> Result<()> {
+    let found: i64 = conn.query_row(
+        r#"SELECT COUNT(*) FROM "group" WHERE id IN (?1, ?2) AND group_type = ?3"#,
+        rusqlite::params![ids[0], ids[1], group_type],
+        |r| r.get(0),
+    )?;
+    if found == 2 {
+        Ok(())
+    } else {
+        Err(rusqlite::Error::InvalidParameterName(format!("a {group_type} to merge is missing")))
+    }
+}
+
 pub fn merge_decks(
     deck_a_id: i64,
     deck_b_id: i64,
     new_name: String,
-    reset: bool,
-    archive_sources: bool,
     append: bool,
     conn: &mut Connection,
 ) -> Result<Group> {
     let tx = conn.transaction()?;
+    require_groups([deck_a_id, deck_b_id], "deck", &tx)?;
 
-    // Fetch card ids from each source deck before moving, sorted by id
+    // Card ids from each source deck before moving, in the order the deck shows them
     let fetch_ids = |gid: i64| -> Result<Vec<i64>> {
-        tx.prepare("SELECT id FROM card WHERE group_id = ?1 ORDER BY id")?
+        tx.prepare("SELECT id FROM card WHERE group_id = ?1 ORDER BY (position IS NULL) ASC, position ASC, id ASC")?
             .query_map([gid], |r| r.get(0))?
             .collect()
     };
     let a_ids = fetch_ids(deck_a_id)?;
     let b_ids = fetch_ids(deck_b_id)?;
+    if (a_ids.len() + b_ids.len()) as i64 > MAX_DECK_CARDS {
+        return Err(rusqlite::Error::InvalidParameterName("deck is full".into()));
+    }
 
     tx.execute(
-        r#"INSERT INTO "group" (name, group_type) VALUES (?1, 'deck')"#,
-        rusqlite::params![new_name],
+        // The first deck's layout wins, and the second's fills in when the first has none
+        r#"INSERT INTO "group" (name, group_type, card_layout)
+           VALUES (?1, 'deck', COALESCE((SELECT card_layout FROM "group" WHERE id = ?2),
+                                        (SELECT card_layout FROM "group" WHERE id = ?3)))"#,
+        rusqlite::params![new_name, deck_a_id, deck_b_id],
     )?;
     let new_deck_id = tx.last_insert_rowid();
     create_deck_scheduler(new_deck_id, &tx)?;
@@ -135,57 +215,32 @@ pub fn merge_decks(
         rusqlite::params![new_deck_id, deck_a_id, deck_b_id],
     )?;
 
-    if reset {
-        tx.execute(
-            r#"
-            UPDATE card
-            SET tier = 0, ease = 0.0, sequence = 0,
-                is_due = FALSE, is_overdue = NULL, is_paused = FALSE, is_cram = FALSE
-            WHERE group_id = ?1
-            "#,
-            [new_deck_id],
-        )?;
-    } else {
-        // Merged deck starts unlinked from any plan, so nothing can be due or crammed
-        tx.execute(
-            "UPDATE card SET is_due = FALSE, is_overdue = NULL, is_cram = FALSE WHERE group_id = ?1",
-            [new_deck_id],
-        )?;
-    }
-
-    // Without a reset, copy both sources' counting study per plan and date and archive every
-    // source row so only the copy counts, and with a reset nothing is copied
-    if !reset {
-        tx.execute(
-            r#"
-            INSERT INTO group_stats (group_id, origin_group_id, plan_id, plan_name, group_name, date,
-                                     num_promote, num_demote, num_new, time_spent_minutes, retention_rate)
-            SELECT ?1, ?1, plan_id, MAX(plan_name), ?2, date,
-                   SUM(num_promote), SUM(num_demote), SUM(num_new), SUM(time_spent_minutes),
-                   CASE WHEN SUM(num_promote) + SUM(num_demote) > 0
-                        THEN CAST(SUM(num_promote) AS REAL) / (SUM(num_promote) + SUM(num_demote))
-                        ELSE 0.0 END
-            FROM group_stats
-            WHERE group_id IN (?3, ?4) AND is_archived = FALSE
-            GROUP BY plan_id, date
-            HAVING SUM(num_promote) + SUM(num_demote) + SUM(num_new) > 0
-                OR SUM(time_spent_minutes) > 0
-            "#,
-            rusqlite::params![new_deck_id, new_name, deck_a_id, deck_b_id],
-        )?;
-    }
-
-    if !reset || archive_sources {
-        tx.execute(
-            "UPDATE group_stats SET is_archived = TRUE WHERE group_id IN (?1, ?2)",
-            rusqlite::params![deck_a_id, deck_b_id],
-        )?;
-    }
+    // Merged deck starts unlinked from any plan, so nothing can be due, cram carries over
+    tx.execute(
+        "UPDATE card SET is_due = FALSE WHERE group_id = ?1",
+        [new_deck_id],
+    )?;
 
     tx.execute(
-        "UPDATE group_stats SET is_merged = TRUE WHERE group_id IN (?1, ?2)",
+        "INSERT INTO group_stats (group_id, origin_group_id, plan_id, plan_name, group_name, date,
+                                  num_promote, num_demote, num_new, time_spent_minutes, retention_rate)
+         SELECT ?1, ?1, plan_id, MAX(plan_name), ?2, date,
+                SUM(num_promote), SUM(num_demote), SUM(num_new), SUM(time_spent_minutes),
+                CASE WHEN SUM(num_promote) + SUM(num_demote) > 0
+                     THEN CAST(SUM(num_promote) AS REAL) / (SUM(num_promote) + SUM(num_demote))
+                     ELSE 0.0 END
+         FROM group_stats
+         WHERE group_id IN (?3, ?4)
+         GROUP BY plan_id, date
+         ORDER BY date, plan_id",
+        rusqlite::params![new_deck_id, new_name, deck_a_id, deck_b_id],
+    )?;
+    tx.execute(
+        "DELETE FROM group_stats WHERE group_id IN (?1, ?2)",
         rusqlite::params![deck_a_id, deck_b_id],
     )?;
+    repoint_group_refs(&tx, deck_a_id, deck_b_id, new_deck_id, &new_name)?;
+    crate::crud::categories::copy_deck_categories(&[deck_a_id, deck_b_id], new_deck_id, &tx)?;
 
     // Delete the two source decks, cards already moved so no cascade loss
     tx.execute(
@@ -196,6 +251,7 @@ pub fn merge_decks(
         r#"DELETE FROM "group" WHERE id = ?1 AND group_type = 'deck'"#,
         [deck_b_id],
     )?;
+    crate::crud::categories::prune_deck_categories(&tx)?;
 
     // Order the merged cards: append lays deck B's cards after deck A's, zipper alternates them
     let ordered: Vec<i64> = if append {
@@ -239,19 +295,15 @@ struct DupCardRow {
     back: String,
     show_similar: bool,
     support: Option<String>,
-    imported_front: Option<String>,
-    imported_back: Option<String>,
-    imported_support: Option<String>,
-    front_image: Option<String>,
-    back_image: Option<String>,
-    front_audio: Option<String>,
-    back_audio: Option<String>,
+    media: String,
     is_uploaded: bool,
     tier: i32,
     ease: f32,
     sequence: i32,
     is_paused: bool,
+    is_cram: bool,
     position: Option<i64>,
+    import_source: Option<String>,
 }
 
 // Copy a deck and its cards into a new unassigned deck, media copied under fresh names so
@@ -277,19 +329,22 @@ pub fn duplicate_deck(
     }
 
     tx.execute(
-        r#"INSERT INTO "group" (name, group_type) VALUES (?1, 'deck')"#,
-        rusqlite::params![new_name],
+        r#"INSERT INTO "group" (name, group_type, card_layout)
+           SELECT ?1, 'deck', card_layout FROM "group" WHERE id = ?2"#,
+        rusqlite::params![new_name, deck_id],
     )?;
     let new_deck_id = tx.last_insert_rowid();
     create_deck_scheduler(new_deck_id, &tx)?;
+    crate::crud::categories::copy_deck_categories(&[deck_id], new_deck_id, &tx)?;
+    // The copy has no history, so a deleted plan has nothing to keep for it
+    crate::crud::categories::prune_deck_categories(&tx)?;
 
     let cards: Vec<DupCardRow> = {
         let mut stmt = tx.prepare(
             r#"
             SELECT front, back, show_similar, support,
-                   imported_front, imported_back, imported_support,
-                   front_image, back_image, front_audio, back_audio, is_uploaded,
-                   tier, ease, sequence, is_paused, position
+                   media, is_uploaded,
+                   tier, ease, sequence, is_paused, position, is_cram, import_source
             FROM card WHERE group_id = ?1
             ORDER BY CASE WHEN position IS NULL THEN 1 ELSE 0 END, position ASC, id ASC
             "#,
@@ -301,19 +356,15 @@ pub fn duplicate_deck(
                 back: r.get(1)?,
                 show_similar: r.get(2)?,
                 support: r.get(3)?,
-                imported_front: r.get(4)?,
-                imported_back: r.get(5)?,
-                imported_support: r.get(6)?,
-                front_image: r.get(7)?,
-                back_image: r.get(8)?,
-                front_audio: r.get(9)?,
-                back_audio: r.get(10)?,
-                is_uploaded: r.get(11)?,
-                tier: r.get(12)?,
-                ease: r.get(13)?,
-                sequence: r.get(14)?,
-                is_paused: r.get(15)?,
-                position: r.get(16)?,
+                media: r.get(4)?,
+                is_uploaded: r.get(5)?,
+                tier: r.get(6)?,
+                ease: r.get(7)?,
+                sequence: r.get(8)?,
+                is_paused: r.get(9)?,
+                position: r.get(10)?,
+                is_cram: r.get(11)?,
+                import_source: r.get(12)?,
             })
         })?
             .collect::<Result<Vec<_>>>()?;
@@ -327,50 +378,50 @@ pub fn duplicate_deck(
             r#"
             INSERT INTO card (
                 group_id, front, back, show_similar, support,
-                imported_front, imported_back, imported_support,
-                front_image, back_image, front_audio, back_audio, is_uploaded,
-                tier, ease, sequence, is_due, is_overdue, is_paused, position
+                media, is_uploaded,
+                tier, ease, sequence, is_due, is_paused, position, is_cram, import_source
             )
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
             "#,
         )?;
         for c in &cards {
-            let front_image = copy_media_opt(&c.front_image, app_dir, &mut cache)?;
-            let back_image = copy_media_opt(&c.back_image, app_dir, &mut cache)?;
-            let front_audio = copy_media_opt(&c.front_audio, app_dir, &mut cache)?;
-            let back_audio = copy_media_opt(&c.back_audio, app_dir, &mut cache)?;
-            let imported_front = copy_html_media(&c.imported_front, app_dir, &mut cache)?;
-            let imported_back = copy_html_media(&c.imported_back, app_dir, &mut cache)?;
-            let imported_support = copy_html_media(&c.imported_support, app_dir, &mut cache)?;
-
-            // Copy is unlinked from any plan, so nothing can be due
-            let (tier, ease, sequence, is_due, is_overdue, is_paused) = if reset {
-                (0i32, 0.0f32, 0i32, false, None::<bool>, false)
+            let media = parse_media(&c.media)
+                .into_iter()
+                .map(|m| Ok(CardMedia { path: copy_media_file(&m.path, app_dir, &mut cache)?, ..m }))
+                .collect::<Result<Vec<_>>>()?;
+            let (front, back, support) = if c.is_uploaded {
+                (
+                    copy_html_media(&Some(c.front.clone()), app_dir, &mut cache)?.unwrap_or_default(),
+                    copy_html_media(&Some(c.back.clone()), app_dir, &mut cache)?.unwrap_or_default(),
+                    copy_html_media(&c.support, app_dir, &mut cache)?,
+                )
             } else {
-                (c.tier, c.ease, c.sequence, false, None::<bool>, c.is_paused)
+                (c.front.clone(), c.back.clone(), c.support.clone())
+            };
+
+            // Copy is unlinked from any plan, so nothing can be due, and an identical copy keeps cram
+            let (tier, ease, sequence, is_due, is_paused, is_cram) = if reset {
+                (0i32, 0.0f32, 0i32, false, false, false)
+            } else {
+                (c.tier, c.ease, c.sequence, false, c.is_paused, c.is_cram)
             };
 
             insert.execute(rusqlite::params![
                 new_deck_id,
-                c.front,
-                c.back,
+                front,
+                back,
                 c.show_similar,
-                c.support,
-                imported_front,
-                imported_back,
-                imported_support,
-                front_image,
-                back_image,
-                front_audio,
-                back_audio,
+                support,
+                media_json(&media),
                 c.is_uploaded,
                 tier,
                 ease,
                 sequence,
                 is_due,
-                is_overdue,
                 is_paused,
                 c.position,
+                is_cram,
+                c.import_source,
             ])?;
         }
         Ok(())
@@ -394,19 +445,35 @@ pub fn duplicate_deck(
 }
 
 pub fn create_card(card: NewCard, conn: &mut Connection, app_dir: &Path) -> Result<Card> {
-    let front_image = save_card_image(card.front_image, app_dir)?;
-    let back_image = save_card_image(card.back_image, app_dir)?;
-    let front_audio = save_card_audio_file(card.front_audio, app_dir)?;
-    let back_audio = save_card_audio_file(card.back_audio, app_dir)?;
+    require_a_side(&card.front, &card.back, &card.media)?;
+    require_deck_room(card.group_id, 1, conn)?;
+    // A stored file another card already lists, such as a recording on a flipped copy, gets its
+    // own copy so deleting one card never takes the other's media
+    let mut cache: HashMap<String, String> = HashMap::new();
+    let media = store_media(&card.media, app_dir)?
+        .into_iter()
+        .map(|m| {
+            let needle = format!("\"path\":{}", serde_json::to_string(&m.path).unwrap_or_default());
+            let shared: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM card WHERE instr(media, ?1) > 0)",
+                [&needle],
+                |r| r.get(0),
+            )?;
+            if shared {
+                Ok(CardMedia { path: copy_media_file(&m.path, app_dir, &mut cache)?, ..m })
+            } else {
+                Ok(m)
+            }
+        })
+        .collect::<Result<Vec<_>>>()?;
 
     conn.execute(
         r#"
         INSERT INTO card (
             group_id, front, back, show_similar, support,
-            imported_front, imported_back, imported_support,
-            front_image, back_image, front_audio, back_audio, is_uploaded
+            media, is_uploaded, import_source
         )
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
         "#,
         rusqlite::params![
             card.group_id,
@@ -414,14 +481,9 @@ pub fn create_card(card: NewCard, conn: &mut Connection, app_dir: &Path) -> Resu
             card.back,
             card.show_similar,
             card.support,
-            card.imported_front,
-            card.imported_back,
-            card.imported_support,
-            front_image,
-            back_image,
-            front_audio,
-            back_audio,
+            media_json(&media),
             card.is_uploaded,
+            card.import_source,
         ],
     )?;
 
@@ -432,14 +494,14 @@ pub fn create_card(card: NewCard, conn: &mut Connection, app_dir: &Path) -> Resu
 }
 
 pub fn create_card_imported(card: NewCard, conn: &Connection) -> Result<Card> {
+    require_deck_room(card.group_id, 1, conn)?;
     conn.execute(
         r#"
         INSERT INTO card (
             group_id, front, back, show_similar, support,
-            imported_front, imported_back, imported_support,
-            front_image, back_image, front_audio, back_audio, is_uploaded
+            media, is_uploaded, import_source
         )
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
         "#,
         rusqlite::params![
             card.group_id,
@@ -447,14 +509,9 @@ pub fn create_card_imported(card: NewCard, conn: &Connection) -> Result<Card> {
             card.back,
             card.show_similar,
             card.support,
-            card.imported_front,
-            card.imported_back,
-            card.imported_support,
-            card.front_image,
-            card.back_image,
-            card.front_audio,
-            card.back_audio,
+            media_json(&card.media),
             card.is_uploaded,
+            card.import_source,
         ],
     )?;
 
@@ -470,19 +527,14 @@ pub fn create_card_imported(card: NewCard, conn: &Connection) -> Result<Card> {
         sequence: 0,
         show_similar: card.show_similar,
         support: card.support,
-        imported_front: card.imported_front,
-        imported_back: card.imported_back,
-        imported_support: card.imported_support,
-        front_image: card.front_image,
-        back_image: card.back_image,
-        front_audio: card.front_audio,
-        back_audio: card.back_audio,
+        media: card.media,
         is_uploaded: card.is_uploaded,
+        import_source: card.import_source,
         is_due: false,
-        is_overdue: None,
         is_paused: false,
         is_cram: false,
         position: None,
+        last_seen: None,
     })
 }
 
@@ -518,6 +570,7 @@ pub fn merge_notebooks(
     }
 
     let tx = conn.transaction()?;
+    require_groups([notebook_a_id, notebook_b_id], "notebook", &tx)?;
 
     tx.execute(
         r#"INSERT INTO "group" (name, group_type) VALUES (?1, 'notebook')"#,
@@ -529,6 +582,7 @@ pub fn merge_notebooks(
         "UPDATE page SET group_id = ?1 WHERE group_id = ?2 OR group_id = ?3",
         rusqlite::params![new_notebook_id, notebook_a_id, notebook_b_id],
     )?;
+    repoint_group_refs(&tx, notebook_a_id, notebook_b_id, new_notebook_id, &new_name)?;
 
     tx.execute(
         r#"DELETE FROM "group" WHERE id = ?1 AND group_type = 'notebook'"#,
@@ -635,6 +689,7 @@ pub fn duplicate_notebook(
 
 pub fn create_page(page: NewPage, conn: &Connection, app_dir: &Path) -> Result<Page> {
     let content = rewrite_images_in_content(&page.content, app_dir)?;
+    let content = crate::app_utils::manage_img::own_pasted_media(&content, "{}", None, conn, app_dir)?;
     let created_date = get_date(conn)?;
 
     conn.execute(
@@ -671,8 +726,6 @@ pub fn add_group_to_plan(
     scheduler: NewScheduler,
     conn: &mut Connection,
 ) -> Result<Scheduler> {
-    let today = crate::crud::scheduling::get_date(conn)?;
-
     let tx = conn.transaction()?;
 
     tx.execute(
@@ -680,13 +733,12 @@ pub fn add_group_to_plan(
         rusqlite::params![plan_id, group_id],
     )?;
 
-    // Write submitted settings onto the frozen scheduler, keeping studied and the sync date
     tx.execute(
         r#"
-        INSERT INTO scheduler (group_id, max_new, max_review, can_overflow, last_synced_date)
-        VALUES (?1, ?2, ?3, ?4, (SELECT date FROM app_date WHERE id = 0))
+        INSERT INTO scheduler (group_id, max_new, max_review, can_overflow)
+        VALUES (?1, ?2, ?3, ?4)
         ON CONFLICT(group_id) DO UPDATE SET
-            max_new = ?2, max_review = ?3, can_overflow = ?4
+            max_new = ?2, max_review = ?3, can_overflow = ?4, skip_from = NULL, skip_until = NULL
         "#,
         rusqlite::params![
             group_id,
@@ -696,48 +748,10 @@ pub fn add_group_to_plan(
         ],
     )?;
 
-    let last_synced: Option<String> = tx.query_row(
-        "SELECT last_synced_date FROM scheduler WHERE group_id = ?1",
-        [group_id],
-        |r| r.get(0),
-    )?;
+    // Removal left nothing due, so this fills to max minus what this plan's stats show for today
+    fill_group(group_id, &tx)?;
 
-    // A day passed while benched: advance one to resume with content, else keep today's count
-    let spans_day = last_synced.as_deref().map_or(true, |d| d < today.as_str());
-    if spans_day {
-        crate::crud::scheduling::tick_one(group_id, &today, &tx)?;
-    } else if scheduler.can_overflow {
-        // Same day with overflow kept on: refit only the non-overflow due to this plan's max,
-        // leaving the carried pile on top
-        tx.execute(
-            "UPDATE card SET is_due = FALSE, is_overdue = NULL
-             WHERE group_id = ?1 AND is_paused = FALSE AND is_due = TRUE AND is_overdue = FALSE",
-            [group_id],
-        )?;
-        fill_group(group_id, &tx)?;
-    } else {
-        // Same day with overflow off: the old pile goes too, matching what a tick would do
-        tx.execute(
-            "UPDATE card SET is_due = FALSE, is_overdue = NULL
-             WHERE group_id = ?1 AND is_paused = FALSE AND is_due = TRUE",
-            [group_id],
-        )?;
-        fill_group(group_id, &tx)?;
-    }
-
-    let result = tx.query_row(
-        "SELECT group_id, studied_new, max_new, studied_review, max_review, can_overflow
-         FROM scheduler WHERE group_id = ?1",
-        [group_id],
-        |r| Ok(Scheduler {
-            group_id: r.get(0)?,
-            studied_new: r.get(1)?,
-            max_new: r.get(2)?,
-            studied_review: r.get(3)?,
-            max_review: r.get(4)?,
-            can_overflow: r.get(5)?,
-        }),
-    )?;
+    let result = crate::crud::read::get_scheduler(group_id, &tx)?;
 
     tx.commit()?;
     Ok(result)
@@ -770,33 +784,20 @@ mod stat_row_invariant_tests {
     use super::*;
     use crate::crud::{
         delete::remove_group_from_plan,
-        scheduling::{open_stat_line, reset_deck},
+        scheduling::open_stat_line,
     };
 
     #[derive(Clone, Copy, Debug)]
     enum Op {
         AddP1,
         AddP2,
-        RemovePreserve,
-        RemoveReset,
-        Reset,
+        Remove,
         Study,
         RollDay,
         Merge,
-        MergeReset,
     }
 
-    const OPS: [Op; 9] = [
-        Op::AddP1,
-        Op::AddP2,
-        Op::RemovePreserve,
-        Op::RemoveReset,
-        Op::Reset,
-        Op::Study,
-        Op::RollDay,
-        Op::Merge,
-        Op::MergeReset,
-    ];
+    const OPS: [Op; 6] = [Op::AddP1, Op::AddP2, Op::Remove, Op::Study, Op::RollDay, Op::Merge];
 
     fn fresh() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -852,13 +853,12 @@ mod stat_row_invariant_tests {
                 )
                 .unwrap();
             }
-            Op::RemovePreserve | Op::RemoveReset => {
+            Op::Remove => {
                 if !in_plan(conn, deck) {
                     return None;
                 }
-                remove_group_from_plan(deck, matches!(op, Op::RemoveReset), conn).unwrap();
+                remove_group_from_plan(deck, conn).unwrap();
             }
-            Op::Reset => reset_deck(deck, conn).unwrap(),
             Op::Study => {
                 // Opening the session creates the line, and out of a plan there's nowhere to write
                 let line = open_stat_line(deck, conn).unwrap()?;
@@ -875,42 +875,28 @@ mod stat_row_invariant_tests {
                 )
                 .unwrap();
             }
-            Op::Merge | Op::MergeReset => {
+            Op::Merge => {
                 // A merge unlinks the result, so only run it from outside a plan
                 if in_plan(conn, deck) {
                     return None;
                 }
                 let partner = create_deck("partner".into(), conn).unwrap().id;
-                let merged = merge_decks(
-                    deck,
-                    partner,
-                    "merged".into(),
-                    matches!(op, Op::MergeReset),
-                    false,
-                    false,
-                    conn,
-                )
-                .unwrap();
+                let merged = merge_decks(deck, partner, "merged".into(), false, conn).unwrap();
                 return Some(merged.id);
             }
         }
         Some(deck)
     }
 
-    // One line per deck, plan and day unless a reset or archiving closed the earlier one, so a
-    // non-newest line for its day is archived or has a reset at or above its id
+    // One line per deck, plan and day
     fn check_one_plain_line_per_day(conn: &Connection, trace: &str) {
         let dupes: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM group_stats a
-                 WHERE a.is_archived = FALSE
-                   AND EXISTS (SELECT 1 FROM group_stats b
+                 WHERE EXISTS (SELECT 1 FROM group_stats b
                                WHERE b.origin_group_id IS a.origin_group_id
                                  AND b.plan_id = a.plan_id AND b.date = a.date
-                                 AND b.id > a.id)
-                   AND NOT EXISTS (SELECT 1 FROM deck_reset dr
-                                   WHERE dr.origin_group_id IS a.origin_group_id
-                                     AND dr.after_stat_id >= a.id)",
+                                 AND b.id > a.id)",
                 [],
                 |r| r.get(0),
             )
@@ -918,45 +904,12 @@ mod stat_row_invariant_tests {
         assert_eq!(dupes, 0, "duplicate plain line for one day after {trace}");
     }
 
-    // Only opening a session writes a line, joining, leaving, resetting and day rolls do not
+    // Only opening a session writes a line, joining, leaving and day rolls do not
     fn check_only_sessions_write(before: i64, now: i64, op: Op, trace: &str) {
         if matches!(op, Op::Study) {
             return;
         }
         assert_eq!(now, before, "line count moved without a session after {trace}");
-    }
-
-    // A reset always has the run it ended under it, never on a deck with no history
-    fn check_resets_have_a_run_behind_them(conn: &Connection, trace: &str) {
-        let stranded: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM deck_reset dr
-                 WHERE NOT EXISTS (SELECT 1 FROM group_stats gs
-                                   WHERE gs.origin_group_id = dr.origin_group_id
-                                     AND gs.id <= dr.after_stat_id)",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(stranded, 0, "a reset marks nothing after {trace}");
-    }
-
-    // Study after a reset opens its own line, so the deck's newest line is always above every reset
-    fn check_no_session_writes_below_a_reset(conn: &Connection, deck: i64, op: Op, trace: &str) {
-        if !matches!(op, Op::Study) || !in_plan(conn, deck) {
-            return;
-        }
-        let reopened: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM deck_reset dr
-                 WHERE dr.origin_group_id = ?1
-                   AND dr.after_stat_id >= (SELECT MAX(id) FROM group_stats
-                                            WHERE origin_group_id = ?1)",
-                [deck],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(reopened, 0, "a session wrote below a reset after {trace}");
     }
 
     fn sweep(depth: usize) {
@@ -975,7 +928,7 @@ mod stat_row_invariant_tests {
             let mut done: Vec<Op> = Vec::new();
 
             for &op in seq.iter() {
-                let carried = matches!(op, Op::Merge | Op::MergeReset);
+                let carried = matches!(op, Op::Merge);
                 let before = rows(&conn, deck);
                 let Some(next) = apply(&mut conn, deck, op) else {
                     continue;
@@ -991,8 +944,6 @@ mod stat_row_invariant_tests {
                 }
 
                 check_one_plain_line_per_day(&conn, &trace);
-                check_resets_have_a_run_behind_them(&conn, &trace);
-                check_no_session_writes_below_a_reset(&conn, deck, op, &trace);
             }
         }
     }
@@ -1015,7 +966,7 @@ mod stat_row_tests {
     use crate::crud::{
         delete::{delete_group_stats, remove_group_from_plan},
         read::get_group_stats,
-        scheduling::{archive_deck_stats, open_stat_line, reset_deck},
+        scheduling::open_stat_line,
     };
 
     fn setup() -> Connection {
@@ -1063,47 +1014,6 @@ mod stat_row_tests {
             .unwrap()
     }
 
-    fn resets(conn: &Connection, deck: i64) -> i64 {
-        conn.query_row(
-            "SELECT COUNT(*) FROM deck_reset WHERE origin_group_id = ?1",
-            [deck],
-            |r| r.get(0),
-        )
-        .unwrap()
-    }
-
-    // Distinct places the deck's resets mark, one boundary drawn per place
-    fn boundaries(conn: &Connection, deck: i64) -> i64 {
-        conn.query_row(
-            "SELECT COUNT(DISTINCT after_stat_id) FROM deck_reset WHERE origin_group_id = ?1",
-            [deck],
-            |r| r.get(0),
-        )
-        .unwrap()
-    }
-
-    // Lines of the deck that fall on the older side of every reset it has
-    fn lines_before_resets(conn: &Connection, deck: i64) -> i64 {
-        conn.query_row(
-            "SELECT COUNT(*) FROM group_stats gs
-             WHERE gs.origin_group_id = ?1
-               AND EXISTS (SELECT 1 FROM deck_reset dr
-                           WHERE dr.origin_group_id = ?1 AND dr.after_stat_id >= gs.id)",
-            [deck],
-            |r| r.get(0),
-        )
-        .unwrap()
-    }
-
-    fn newest_line(conn: &Connection, deck: i64) -> i64 {
-        conn.query_row(
-            "SELECT MAX(id) FROM group_stats WHERE origin_group_id = ?1",
-            [deck],
-            |r| r.get(0),
-        )
-        .unwrap()
-    }
-
     fn add_cards(conn: &Connection, deck: i64, fronts: &[&str]) {
         for f in fronts {
             conn.execute(
@@ -1135,17 +1045,11 @@ mod stat_row_tests {
         .unwrap()
     }
 
-    // What the plan actually counts, which is every line that isn't archived
     fn plan_total(conn: &Connection, plan: i64) -> i64 {
-        get_group_stats(plan, conn)
-            .unwrap()
-            .iter()
-            .filter(|r| !r.is_archived)
-            .map(|r| r.num_new)
-            .sum()
+        get_group_stats(plan, conn).unwrap().iter().map(|r| r.num_new).sum()
     }
 
-    // Rows behind one deck card on the stats page, passed to bulk delete and archive, where
+    // Rows behind one deck card on the stats page, passed to bulk delete, where
     // live and dead decks are separate cards on the same id so group_id is part of the pick
     fn card_rows(conn: &Connection, origin: i64, plan: i64, dead: bool) -> Vec<i64> {
         conn.prepare(
@@ -1159,14 +1063,9 @@ mod stat_row_tests {
         .collect()
     }
 
-    fn archived_split(conn: &Connection, origin: i64) -> (i64, i64) {
-        conn.query_row(
-            "SELECT COALESCE(SUM(is_archived), 0), COALESCE(SUM(NOT is_archived), 0)
-             FROM group_stats WHERE origin_group_id = ?1",
-            [origin],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap()
+    fn lines(conn: &Connection, origin: i64) -> i64 {
+        conn.query_row("SELECT COUNT(*) FROM group_stats WHERE origin_group_id = ?1", [origin], |r| r.get(0))
+            .unwrap()
     }
 
     // Line lifecycle
@@ -1219,7 +1118,7 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         assert_eq!(rows(&conn, 1), 1, "study already done is real history");
         assert_eq!(new_in(&conn, 1, 1), 5);
     }
@@ -1228,9 +1127,9 @@ mod stat_row_tests {
     fn t07_a_deck_never_studied_leaves_nothing_behind() {
         let mut conn = setup();
         add(&mut conn, 1, 1);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 1, 1);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         assert_eq!(rows(&conn, 1), 0, "add and remove cycles write nothing at all");
     }
 
@@ -1239,7 +1138,7 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 1, 1);
         study(&conn, 1, 3);
         assert_eq!(rows(&conn, 1), 1);
@@ -1251,203 +1150,43 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 1, 2);
         study(&conn, 1, 3);
         assert_eq!(new_in(&conn, 1, 1), 5);
         assert_eq!(new_in(&conn, 1, 2), 3);
     }
 
-    // Resets
-
     #[test]
-    fn t10_a_reset_writes_nothing_by_itself() {
+    fn merging_a_merged_deck_keeps_its_order() {
         let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        assert_eq!(rows(&conn, 1), 1, "the reset is its own record, not a line");
-        assert_eq!(resets(&conn, 1), 1);
-        assert_eq!(lines_before_resets(&conn, 1), 1, "the line it ended is under it");
-    }
-
-    #[test]
-    fn t11_the_session_after_a_reset_starts_its_own_line() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-        assert_eq!(rows(&conn, 1), 2, "same day, but a new run");
-        assert_eq!(boundaries(&conn, 1), 1);
-        assert_eq!(lines_before_resets(&conn, 1), 1, "only the old line is under it");
-        assert_eq!(new_in(&conn, 1, 1), 13, "the old line keeps its 5");
-    }
-
-    // Two lines dated the same day, one either side of the boundary, the mark tells them apart
-    #[test]
-    fn t11b_a_reset_splits_a_single_day() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-        let dates: i64 = conn
-            .query_row(
-                "SELECT COUNT(DISTINCT date) FROM group_stats WHERE group_id = 1",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(dates, 1, "both lines are today");
-        assert_eq!(lines_before_resets(&conn, 1), 1, "and the mark still splits them");
-    }
-
-    #[test]
-    fn t12_studying_on_after_a_reset_stays_in_the_new_line() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-        study(&conn, 1, 2);
-        assert_eq!(rows(&conn, 1), 2, "no third line");
-    }
-
-    // Every reset is kept, but with no session between them they all mark the same place, one boundary
-    #[test]
-    fn t13_repeat_resets_collapse_into_one_boundary() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        for _ in 0..10 {
-            reset_deck(1, &conn).unwrap();
+        for (deck, name) in [(1, "a"), (2, "b")] {
+            for i in 0..3 {
+                conn.execute("INSERT INTO card (group_id, front, back, position) VALUES (?1, ?2, 'x', ?3)", rusqlite::params![deck, format!("{name}{i}"), i]).unwrap();
+            }
         }
-        study(&conn, 1, 8);
-        assert_eq!(rows(&conn, 1), 2, "ten resets, one new line");
-        assert_eq!(resets(&conn, 1), 10, "and ten of them on the record");
-        assert_eq!(boundaries(&conn, 1), 1);
-    }
-
-    // A session between two resets puts the second at its own place, so both draw
-    #[test]
-    fn t13b_resets_with_a_session_between_them_stay_apart() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 2);
-        assert_eq!(rows(&conn, 1), 3);
-        assert_eq!(boundaries(&conn, 1), 2);
+        conn.execute_batch(r#"INSERT INTO "group" (id, name, group_type) VALUES (60, 'c', 'deck'); INSERT INTO card (group_id, front, back, position) VALUES (60, 'c0', 'x', 0);"#).unwrap();
+        let first = merge_decks(1, 2, "ab".into(), false, &mut conn).unwrap();
+        let both = merge_decks(first.id, 60, "abc".into(), true, &mut conn).unwrap();
+        let fronts: Vec<String> = crate::crud::read::get_cards(both.id, &conn).unwrap().into_iter().map(|c| c.front).collect();
+        assert_eq!(fronts, ["a0", "b0", "a1", "b1", "a2", "b2", "c0"]);
     }
 
     #[test]
-    fn t14_a_reset_survives_leaving_and_rejoining() {
+    fn a_todo_is_created_whole_or_not_at_all() {
         let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, true, &mut conn).unwrap();
-        assert_eq!(resets(&conn, 1), 1);
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 8);
-        assert_eq!(rows(&conn, 1), 2, "the session back is a run of its own");
-        assert_eq!(lines_before_resets(&conn, 1), 1);
-    }
-
-    #[test]
-    fn t15_a_reset_cannot_be_laundered_by_waiting_a_day() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        roll_day(&conn);
-        study(&conn, 1, 8);
-        assert_eq!(resets(&conn, 1), 1, "a new day does not absorb the reset");
-        assert_eq!(lines_before_resets(&conn, 1), 1, "and the new day is above it");
-    }
-
-    #[test]
-    fn t16_resetting_outside_a_plan_still_applies_on_return() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        for _ in 0..5 {
-            reset_deck(1, &conn).unwrap();
-        }
-        assert_eq!(rows(&conn, 1), 1, "nowhere to write while out of a plan");
-        assert_eq!(resets(&conn, 1), 5, "the deck's own history takes them anyway");
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 8);
-        assert_eq!(rows(&conn, 1), 2);
-        assert_eq!(boundaries(&conn, 1), 1);
-    }
-
-    // A deck with no history has no run to end, so nothing to record or draw
-    #[test]
-    fn t16b_resetting_a_deck_that_was_never_studied_records_nothing() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        reset_deck(1, &conn).unwrap();
-        assert_eq!(resets(&conn, 1), 0);
-        study(&conn, 1, 5);
-        assert_eq!(rows(&conn, 1), 1, "and the first session is just the first line");
-        assert_eq!(resets(&conn, 1), 0);
-    }
-
-    // Archiving
-
-    #[test]
-    fn t17_archiving_the_deck_covers_every_plan() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 1, 2);
-        study(&conn, 1, 3);
-
-        archive_deck_stats(1, &conn).unwrap();
-        assert_eq!(archived_split(&conn, 1), (2, 0));
-        assert_eq!(plan_total(&conn, 1), 0);
-        assert_eq!(plan_total(&conn, 2), 0);
-    }
-
-    #[test]
-    fn t18_an_archived_line_stops_counting_but_stays() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        archive_deck_stats(1, &conn).unwrap();
-        assert_eq!(rows(&conn, 1), 1, "still on the page");
-        assert_eq!(plan_total(&conn, 1), 0);
-    }
-
-    #[test]
-    fn t19_unarchiving_restores_the_total() {
-        use crate::crud::update::set_group_stats_archived;
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        archive_deck_stats(1, &conn).unwrap();
-        set_group_stats_archived(&card_rows(&conn, 1, 1, false), false, &conn).unwrap();
-        assert_eq!(plan_total(&conn, 1), 5);
-    }
-
-    #[test]
-    fn t20_archiving_one_line_leaves_its_siblings_counting() {
-        use crate::crud::update::set_group_stat_archived;
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        roll_day(&conn);
-        study(&conn, 1, 3);
-        let first: i64 = conn
-            .query_row("SELECT MIN(id) FROM group_stats WHERE group_id = 1", [], |r| r.get(0))
-            .unwrap();
-        set_group_stat_archived(first, true, &conn).unwrap();
-        assert_eq!(plan_total(&conn, 1), 3);
+        let new = |text: &str, position: Option<i64>, resource_ids: Vec<i64>| NewTodo {
+            plan_id: 1, text: text.into(), frequency: 127, category: 64, variant_id: None, position, group_ids: vec![1], resource_ids,
+        };
+        create_todo(new("a", None, vec![]), &mut conn).unwrap();
+        create_todo(new("b", None, vec![]), &mut conn).unwrap();
+        assert_eq!(create_todo(new("c", Some(1), vec![]), &mut conn).unwrap().position, 1);
+        assert_eq!(create_todo(new("d", Some(99999), vec![]), &mut conn).unwrap().position, 4);
+        assert!(create_todo(new("e", Some(1), vec![12345]), &mut conn).is_err());
+        let order: Vec<String> = conn.prepare("SELECT text FROM todo ORDER BY position").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(order, ["c", "a", "b", "d"]);
+        let links: i64 = conn.query_row("SELECT COUNT(*) FROM todo_group", [], |r| r.get(0)).unwrap();
+        assert_eq!(links, 4);
     }
 
     // Merging
@@ -1457,30 +1196,59 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 2, 1);
         study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
+        remove_group_from_plan(2, &mut conn).unwrap();
 
-        let merged = merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
         assert_eq!(new_in(&conn, merged.id, 1), 8, "5 + 3 on the same day");
+        assert_eq!(rows(&conn, merged.id), 1, "and the same day is one line");
     }
 
     #[test]
-    fn t22_merge_archives_the_sources_entirely() {
+    fn t21b_merge_recomputes_retention_from_the_combined_counts() {
+        let mut conn = setup();
+        add(&mut conn, 1, 1);
+        add(&mut conn, 2, 1);
+        open_stat_line(1, &conn).unwrap();
+        open_stat_line(2, &conn).unwrap();
+        conn.execute_batch(
+            "UPDATE group_stats SET num_promote = 3, num_demote = 1, time_spent_minutes = 4 WHERE group_id = 1;
+             UPDATE group_stats SET num_promote = 1, num_demote = 3, time_spent_minutes = 6 WHERE group_id = 2;",
+        )
+        .unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
+        remove_group_from_plan(2, &mut conn).unwrap();
+
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
+        let (p, d, t, r): (i64, i64, f64, f64) = conn
+            .query_row(
+                "SELECT num_promote, num_demote, time_spent_minutes, retention_rate
+                 FROM group_stats WHERE group_id = ?1",
+                [merged.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!((p, d, t, r), (4, 4, 10.0, 0.5));
+    }
+
+    #[test]
+    fn t22_merge_leaves_no_trace_of_the_sources() {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
         roll_day(&conn);
         study(&conn, 1, 4);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 2, 1);
         study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
+        remove_group_from_plan(2, &mut conn).unwrap();
 
-        merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
-        assert_eq!(archived_split(&conn, 1), (2, 0), "every line, not just the copied ones");
-        assert_eq!(archived_split(&conn, 2), (1, 0));
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
+        assert_eq!(lines(&conn, 1), 0);
+        assert_eq!(lines(&conn, 2), 0);
+        assert_eq!(lines(&conn, merged.id), 2, "day two's lines combine");
     }
 
     #[test]
@@ -1488,44 +1256,13 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 2, 1);
         study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
+        remove_group_from_plan(2, &mut conn).unwrap();
 
-        merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
+        merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
         assert_eq!(plan_total(&conn, 1), 8, "the copy counts, the sources don't");
-    }
-
-    #[test]
-    fn t24_merge_skips_source_lines_already_archived() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        archive_deck_stats(1, &conn).unwrap();
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 2, 1);
-        study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
-
-        let merged = merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
-        assert_eq!(new_in(&conn, merged.id, 1), 3, "the archived 5 stays behind");
-    }
-
-    #[test]
-    fn t25_merge_with_reset_copies_and_archives_nothing() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 2, 1);
-        study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
-
-        let merged = merge_decks(1, 2, "joint".into(), true, false, false, &mut conn).unwrap();
-        assert_eq!(rows(&conn, merged.id), 0, "the new deck starts empty");
-        assert_eq!(archived_split(&conn, 1), (0, 1), "the caller decides, not the merge");
-        assert_eq!(plan_total(&conn, 1), 8, "so the sources keep their stats");
     }
 
     #[test]
@@ -1533,15 +1270,15 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 1, 2);
         study(&conn, 1, 4);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 2, 1);
         study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
+        remove_group_from_plan(2, &mut conn).unwrap();
 
-        let merged = merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
         assert_eq!(new_in(&conn, merged.id, 1), 8, "plan one keeps its own portion");
         assert_eq!(new_in(&conn, merged.id, 2), 4);
     }
@@ -1551,18 +1288,18 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 2, 1);
         study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
-        let first = merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
+        remove_group_from_plan(2, &mut conn).unwrap();
+        let first = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
 
         let third = create_deck("deck c".into(), &mut conn).unwrap().id;
         add(&mut conn, third, 1);
         study(&conn, third, 2);
-        remove_group_from_plan(third, false, &mut conn).unwrap();
+        remove_group_from_plan(third, &mut conn).unwrap();
 
-        let second = merge_decks(first.id, third, "joint two".into(), false, false, false, &mut conn).unwrap();
+        let second = merge_decks(first.id, third, "joint two".into(), false, &mut conn).unwrap();
         assert_eq!(new_in(&conn, second.id, 1), 10, "8 carried forward plus 2");
         assert_eq!(plan_total(&conn, 1), 10, "and still counted once");
     }
@@ -1573,7 +1310,7 @@ mod stat_row_tests {
         add_cards(&conn, 1, &["a1", "a2", "a3"]);
         add_cards(&conn, 2, &["b1", "b2"]);
 
-        let merged = merge_decks(1, 2, "joint".into(), false, false, false, &mut conn).unwrap();
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
         assert_eq!(card_order(&conn, merged.id), "a1,b1,a2,b2,a3");
     }
 
@@ -1583,7 +1320,7 @@ mod stat_row_tests {
         add_cards(&conn, 1, &["a1", "a2", "a3"]);
         add_cards(&conn, 2, &["b1", "b2"]);
 
-        let merged = merge_decks(1, 2, "joint".into(), false, false, true, &mut conn).unwrap();
+        let merged = merge_decks(1, 2, "joint".into(), true, &mut conn).unwrap();
         assert_eq!(card_order(&conn, merged.id), "a1,a2,a3,b1,b2");
     }
 
@@ -1594,25 +1331,13 @@ mod stat_row_tests {
         let mut conn = setup();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 1, 2);
         study(&conn, 1, 3);
 
         delete_group_stats(&card_rows(&conn, 1, 1, false), &conn).unwrap();
         assert_eq!(new_in(&conn, 1, 1), 0);
         assert_eq!(new_in(&conn, 1, 2), 3, "the other plan is untouched");
-    }
-
-    #[test]
-    fn t29_deleting_clears_every_run_of_the_deck() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-
-        delete_group_stats(&card_rows(&conn, 1, 1, false), &conn).unwrap();
-        assert_eq!(rows(&conn, 1), 0, "runs are lines, not a separate scope");
     }
 
     // On an old database that reused an id before the migration reserved it, a dead and live
@@ -1634,111 +1359,6 @@ mod stat_row_tests {
         assert_eq!(new_in(&conn, 1, 1), 0);
     }
 
-    // The mark is a place not a pointer, deleting the line it came from leaves the others where they were
-    #[test]
-    fn t31_deleting_the_line_a_reset_marks_keeps_the_boundary() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-        roll_day(&conn);
-        study(&conn, 1, 3);
-
-        let marked: i64 = conn
-            .query_row("SELECT after_stat_id FROM deck_reset WHERE origin_group_id = 1", [], |r| {
-                r.get(0)
-            })
-            .unwrap();
-        delete_group_stats(&[marked], &conn).unwrap();
-
-        assert_eq!(resets(&conn, 1), 1, "the deck still has lines, so it stays");
-        assert_eq!(lines_before_resets(&conn, 1), 0, "and nothing is left under it");
-        // The two lines above it are still above it, so study carries on in that run
-        study(&conn, 1, 2);
-        assert_eq!(rows(&conn, 1), 2, "no new line, the day's line is not closed");
-    }
-
-    // Ids are never reissued, so a line opened after a reset can't land under the mark
-    #[test]
-    fn t32_a_line_opened_after_a_reset_stays_above_it() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        roll_day(&conn);
-        study(&conn, 1, 4);
-        reset_deck(1, &conn).unwrap();
-
-        // Clear the newest line, which is the one the mark was taken from
-        let newest = newest_line(&conn, 1);
-        delete_group_stats(&[newest], &conn).unwrap();
-        roll_day(&conn);
-        study(&conn, 1, 7);
-
-        assert!(newest_line(&conn, 1) > newest, "the freed id was not handed out again");
-        assert_eq!(lines_before_resets(&conn, 1), 1, "only the first line is under it");
-        assert_eq!(rows(&conn, 1), 2);
-    }
-
-    // A reset is deck-wide, so every plan the deck was studied in sees it
-    #[test]
-    fn t33_a_reset_divides_every_plan_the_deck_has_lines_in() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 1, 2);
-        study(&conn, 1, 3);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-
-        reset_deck(1, &conn).unwrap();
-        assert_eq!(lines_before_resets(&conn, 1), 2, "both plans' lines are under it");
-
-        // and the next session in either plan opens above it
-        let mark = newest_line(&conn, 1);
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 8);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 1, 2);
-        study(&conn, 1, 2);
-        assert_eq!(rows(&conn, 1), 4, "a new line in each, not a continuation");
-        assert_eq!(lines_before_resets(&conn, 1), 2, "the two new ones are above the mark");
-        assert!(newest_line(&conn, 1) > mark);
-    }
-
-    // The record is kept past the deck and any one plan, gone when its last line is
-    #[test]
-    fn t33b_a_reset_is_kept_until_the_decks_last_line_goes() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 1, 2);
-        study(&conn, 1, 3);
-        reset_deck(1, &conn).unwrap();
-
-        delete_group_stats(&card_rows(&conn, 1, 2, false), &conn).unwrap();
-        assert_eq!(resets(&conn, 1), 1, "plan one still has a line to show it against");
-
-        delete_group_stats(&card_rows(&conn, 1, 1, false), &conn).unwrap();
-        assert_eq!(rows(&conn, 1), 0);
-        assert_eq!(resets(&conn, 1), 0, "the deck's history is gone and so is the reset");
-    }
-
-    // Deleting the deck leaves its lines behind, so the reset has to stay with them
-    #[test]
-    fn t33c_a_reset_survives_the_deck_itself() {
-        let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        reset_deck(1, &conn).unwrap();
-        study(&conn, 1, 8);
-
-        conn.execute(r#"DELETE FROM "group" WHERE id = 1"#, []).unwrap();
-        assert_eq!(resets(&conn, 1), 1, "origin_group_id is what holds it");
-        assert_eq!(lines_before_resets(&conn, 1), 1, "and it still divides the history");
-    }
-
     #[test]
     fn t34_same_named_decks_stay_separate() {
         let mut conn = setup();
@@ -1749,7 +1369,7 @@ mod stat_row_tests {
         .unwrap();
         add(&mut conn, 1, 1);
         study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
+        remove_group_from_plan(1, &mut conn).unwrap();
         add(&mut conn, 2, 1);
         study(&conn, 2, 3);
 
@@ -1758,31 +1378,123 @@ mod stat_row_tests {
     }
 
     #[test]
-    fn t35_studying_after_archiving_today_opens_a_fresh_line() {
+    fn t37_merge_repoints_todo_links_and_logged_history() {
         let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        archive_deck_stats(1, &conn).unwrap();
-        study(&conn, 1, 3);
-        assert_eq!(rows(&conn, 1), 2, "an archived line is never written into");
-        assert_eq!(plan_total(&conn, 1), 3, "so the new study still counts");
-        assert_eq!(archived_split(&conn, 1), (1, 1), "and the old line stays archived");
+        conn.execute_batch(
+            "INSERT INTO todo (id, plan_id, text) VALUES (1, 1, 'both'), (2, 1, 'one');
+             INSERT INTO todo_group (todo_id, group_id) VALUES (1, 1), (1, 2), (2, 2);
+             INSERT INTO todo_stats (id, todo_id, plan_id, date, text, category)
+                 VALUES (1, 1, 1, '2026-01-01', 'both', 'other');
+             INSERT INTO todo_stat_group (stat_id, group_id, group_name, group_type)
+                 VALUES (1, 1, 'deck a', 'deck'), (1, 2, 'deck b', 'deck');",
+        )
+        .unwrap();
+
+        let merged = merge_decks(1, 2, "joint".into(), false, &mut conn).unwrap();
+        let links: Vec<(i64, i64)> = conn
+            .prepare("SELECT todo_id, group_id FROM todo_group ORDER BY todo_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(links, vec![(1, merged.id), (2, merged.id)]);
+        let logged: Vec<(i64, String)> = conn
+            .prepare("SELECT group_id, group_name FROM todo_stat_group")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(logged, vec![(merged.id, "joint".to_string())]);
     }
 
     #[test]
-    fn t36_merge_with_reset_can_archive_the_sources_in_the_same_stroke() {
+    fn t38_notebook_merge_repoints_page_links() {
         let mut conn = setup();
-        add(&mut conn, 1, 1);
-        study(&conn, 1, 5);
-        remove_group_from_plan(1, false, &mut conn).unwrap();
-        add(&mut conn, 2, 1);
-        study(&conn, 2, 3);
-        remove_group_from_plan(2, false, &mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO \"group\" (id, name, group_type) VALUES (3, 'nb a', 'notebook'), (4, 'nb b', 'notebook');
+             INSERT INTO page (id, group_id, title, created_date) VALUES (1, 3, 'p', '2026-01-01');
+             INSERT INTO todo (id, plan_id, text) VALUES (1, 1, 'read');
+             INSERT INTO todo_group (todo_id, group_id) VALUES (1, 4);
+             INSERT INTO todo_stats (id, todo_id, plan_id, date, text, category)
+                 VALUES (1, 1, 1, '2026-01-01', 'read', 'other');
+             INSERT INTO todo_stat_group (stat_id, group_id, group_name, group_type, page_id)
+                 VALUES (1, 3, 'nb a', 'notebook', 1);",
+        )
+        .unwrap();
 
-        let merged = merge_decks(1, 2, "joint".into(), true, true, false, &mut conn).unwrap();
-        assert_eq!(rows(&conn, merged.id), 0, "the new deck still starts empty");
-        assert_eq!(archived_split(&conn, 1), (1, 0));
-        assert_eq!(archived_split(&conn, 2), (1, 0));
-        assert_eq!(plan_total(&conn, 1), 0, "nothing counts once both sources are archived");
+        let merged = merge_notebooks(3, 4, "joint".into(), &mut conn).unwrap();
+        let linked: i64 = conn
+            .query_row("SELECT group_id FROM todo_group WHERE todo_id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(linked, merged.id);
+        let (gid, page): (i64, i64) = conn
+            .query_row("SELECT group_id, page_id FROM todo_stat_group", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!((gid, page), (merged.id, 1));
+    }
+
+}
+
+#[cfg(test)]
+mod deck_room_tests {
+    use super::*;
+
+    fn setup() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn, &std::path::PathBuf::from("/tmp/toast-test")).unwrap();
+        conn.execute_batch("INSERT INTO \"group\" (id, name, group_type) VALUES (1, 'a', 'deck'), (2, 'b', 'deck');").unwrap();
+        conn
+    }
+
+    fn fill(conn: &Connection, deck: i64, n: i64) {
+        conn.execute(
+            "WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < ?2)
+             INSERT INTO card (group_id, front, back) SELECT ?1, 'f' || i, 'b' FROM k",
+            rusqlite::params![deck, n],
+        )
+        .unwrap();
+    }
+
+    fn card(deck: i64) -> NewCard {
+        serde_json::from_value(serde_json::json!({ "group_id": deck, "front": "f", "back": "b", "media": [], "show_similar": false, "is_uploaded": false })).unwrap()
+    }
+
+    #[test]
+    fn a_full_deck_refuses_another_card() {
+        let conn = setup();
+        fill(&conn, 1, MAX_DECK_CARDS - 1);
+        create_card_imported(card(1), &conn).unwrap();
+        let err = create_card_imported(card(1), &conn).err().expect("a full deck took another card");
+        assert!(err.to_string().contains("deck is full"));
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM card WHERE group_id = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, MAX_DECK_CARDS);
+    }
+
+    #[test]
+    fn the_limit_is_per_deck() {
+        let conn = setup();
+        fill(&conn, 1, MAX_DECK_CARDS);
+        create_card_imported(card(2), &conn).unwrap();
+    }
+
+    #[test]
+    fn a_merge_past_the_limit_is_refused_and_changes_nothing() {
+        let mut conn = setup();
+        fill(&conn, 1, 6_000);
+        fill(&conn, 2, 4_000);
+        let err = merge_decks(1, 2, "ab".into(), false, &mut conn).err().expect("the merge went past the limit");
+        assert!(err.to_string().contains("deck is full"));
+        let decks: i64 = conn.query_row("SELECT COUNT(*) FROM \"group\"", [], |r| r.get(0)).unwrap();
+        assert_eq!(decks, 2);
+    }
+
+    #[test]
+    fn a_merge_up_to_the_limit_goes_through() {
+        let mut conn = setup();
+        fill(&conn, 1, 5_000);
+        fill(&conn, 2, 4_999);
+        merge_decks(1, 2, "ab".into(), false, &mut conn).unwrap();
     }
 }

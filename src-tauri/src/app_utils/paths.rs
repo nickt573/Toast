@@ -4,6 +4,16 @@ use std::path::{Path, PathBuf};
 /// always use forward slashes
 pub const MEDIA_SUBDIRS: [&str; 4] = ["cards/images", "cards/audio", "pages/images", "pages/audio"];
 
+/// A fresh UUID file name with a plain lowercase extension so To Go never has to skip the file
+pub fn uuid_media_name(ext: &str) -> String {
+    let ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).map(|c| c.to_ascii_lowercase()).collect();
+    if ext.is_empty() {
+        uuid::Uuid::new_v4().to_string()
+    } else {
+        format!("{}.{ext}", uuid::Uuid::new_v4())
+    }
+}
+
 fn is_url(path: &str) -> bool {
     path.starts_with("http")
         || path.starts_with("asset:")
@@ -40,6 +50,15 @@ pub fn to_relative(path: &str, app_dir: &Path) -> String {
     }
 
     path.to_string()
+}
+
+/// The file a stored reference names, only when it sits directly in one of the media dirs, so a
+/// command handed a path can't be pointed at anything else on disk
+pub fn stored_media_file(app_dir: &Path, stored: &str) -> Option<PathBuf> {
+    let rel = to_relative(stored, app_dir);
+    let (dir, name) = rel.rsplit_once('/')?;
+    let plain = !name.is_empty() && name != "." && name != ".." && !name.contains('\\');
+    (MEDIA_SUBDIRS.contains(&dir) && plain).then(|| app_dir.join(dir).join(name))
 }
 
 /// Resolves a stored path for filesystem access, passing rooted paths through so a
@@ -117,7 +136,7 @@ pub fn relativize_image_nodes(node: &mut serde_json::Value, app_dir: &Path) -> b
         return false;
     };
 
-    if obj.get("type").and_then(|t| t.as_str()) == Some("image") {
+    if crate::app_utils::manage_img::is_page_media_node(obj) {
         if let Some(attrs) = obj.get_mut("attrs").and_then(|a| a.as_object_mut()) {
             if let Some(src) = attrs.get("src").and_then(|s| s.as_str()).map(str::to_string) {
                 let new_src = to_relative(&src, app_dir);
@@ -150,6 +169,15 @@ pub fn relativize_image_nodes(node: &mut serde_json::Value, app_dir: &Path) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn odd_extensions_are_sanitized_into_syncable_names() {
+        for (ext, want) in [("png", Some("png")), ("PNG ", Some("png")), ("..", None), ("", None), ("p/n\\g", Some("png")), ("averyveryverylongextension", Some("averyveryverylon"))] {
+            let name = uuid_media_name(ext);
+            assert_eq!(name.split_once('.').map(|(_, e)| e), want, "{ext:?} -> {name}");
+            assert!(crate::app_utils::togo::valid_media_path(&format!("cards/images/{name}")), "{name}");
+        }
+    }
 
     fn app_dir() -> PathBuf {
         PathBuf::from("/home/alice/.local/share/com.toast.app")
@@ -301,5 +329,22 @@ mod tests {
     fn relativize_html_returns_none_when_unchanged() {
         let html = r#"<img src="cards/images/a.png"><img src="https://x.com/k.png">"#;
         assert!(relativize_html_media(html, &app_dir()).is_none());
+    }
+}
+
+#[cfg(test)]
+mod stored_media_tests {
+    use super::stored_media_file;
+    use std::path::Path;
+
+    #[test]
+    fn only_files_in_a_media_dir_resolve() {
+        let app = Path::new("/data/app");
+        assert_eq!(stored_media_file(app, "cards/audio/a b.wav"), Some(app.join("cards/audio/a b.wav")));
+        assert_eq!(stored_media_file(app, "/old/root/pages/audio/x.wav"), Some(app.join("pages/audio/x.wav")));
+        assert_eq!(stored_media_file(app, "/etc/passwd"), None);
+        assert_eq!(stored_media_file(app, "cards/audio/../../toast.db"), None);
+        assert_eq!(stored_media_file(app, "cards/audio/.."), None);
+        assert_eq!(stored_media_file(app, "toast.db"), None);
     }
 }

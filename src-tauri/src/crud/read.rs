@@ -1,3 +1,4 @@
+use crate::app_utils::card_media::parse_media;
 use crate::crud::models::*;
 use rusqlite::{Connection, Result};
 
@@ -32,10 +33,12 @@ pub fn get_plan_summaries(conn: &Connection) -> Result<Vec<(i64, i64, i64, i64)>
 pub fn get_todos(plan_id: i64, conn: &Connection) -> Result<Vec<Todo>> {
     conn.prepare(
         r#"
-        SELECT id, plan_id, text, frequency, category, is_done, is_disabled, is_skipped, position
-        FROM todo
-        WHERE plan_id = ?1
-        ORDER BY CASE WHEN position IS NULL THEN 1 ELSE 0 END, position ASC, text COLLATE NOCASE ASC
+        SELECT t.id, t.plan_id, t.text, t.frequency, t.category, t.is_done, t.is_disabled,
+               t.is_skipped, t.position, t.variant_id, v.name, v.plural
+        FROM todo t
+        LEFT JOIN unit_variant v ON v.id = t.variant_id
+        WHERE t.plan_id = ?1
+        ORDER BY CASE WHEN t.position IS NULL THEN 1 ELSE 0 END, t.position ASC, t.text COLLATE NOCASE ASC
         "#,
     )?
     .query_map([plan_id], |row| {
@@ -49,6 +52,9 @@ pub fn get_todos(plan_id: i64, conn: &Connection) -> Result<Vec<Todo>> {
             is_disabled: row.get(6)?,
             is_skipped: row.get(7)?,
             position: row.get(8)?,
+            variant_id: row.get(9)?,
+            unit_label: row.get(10)?,
+            unit_plural: row.get(11)?,
         })
     })?
     .collect()
@@ -117,14 +123,13 @@ pub fn get_decks(conn: &Connection) -> Result<Vec<Group>> {
 }
 
 // Column order is load-bearing, card_from_row indexes into it
-const CARD_COLUMNS: &str = r#"
+pub const CARD_COLUMNS: &str = r#"
     id, group_id, front, back, show_similar, support,
-    imported_front, imported_back, imported_support,
-    front_image, back_image, front_audio, back_audio, is_uploaded,
-    tier, ease, sequence, is_due, is_overdue, is_paused, position, is_cram
+    media, is_uploaded,
+    tier, ease, sequence, is_due, is_paused, position, is_cram, last_seen, import_source
 "#;
 
-fn card_from_row(row: &rusqlite::Row) -> Result<Card> {
+pub fn card_from_row(row: &rusqlite::Row) -> Result<Card> {
     Ok(Card {
         id: row.get(0)?,
         group_id: row.get(1)?,
@@ -132,22 +137,17 @@ fn card_from_row(row: &rusqlite::Row) -> Result<Card> {
         back: row.get(3)?,
         show_similar: row.get(4)?,
         support: row.get(5)?,
-        imported_front: row.get(6)?,
-        imported_back: row.get(7)?,
-        imported_support: row.get(8)?,
-        front_image: row.get(9)?,
-        back_image: row.get(10)?,
-        front_audio: row.get(11)?,
-        back_audio: row.get(12)?,
-        is_uploaded: row.get(13)?,
-        tier: row.get(14)?,
-        ease: row.get(15)?,
-        sequence: row.get(16)?,
-        is_due: row.get(17)?,
-        is_overdue: row.get(18)?,
-        is_paused: row.get(19)?,
-        position: row.get(20)?,
-        is_cram: row.get(21)?,
+        media: parse_media(&row.get::<_, String>(6)?),
+        is_uploaded: row.get(7)?,
+        tier: row.get(8)?,
+        ease: row.get(9)?,
+        sequence: row.get(10)?,
+        is_due: row.get(11)?,
+        is_paused: row.get(12)?,
+        position: row.get(13)?,
+        is_cram: row.get(14)?,
+        last_seen: row.get(15)?,
+        import_source: row.get(16)?,
     })
 }
 
@@ -166,12 +166,18 @@ pub fn next_session_card(
     group_id: i64,
     exclude_id: Option<i64>,
 ) -> Result<Option<Card>> {
+    // Cram waits until the deck has a stats line today, so it never makes a session alone
+    let pool = if crate::crud::scheduling::cram_open(group_id, conn)? {
+        "(is_due = TRUE OR is_cram = TRUE)"
+    } else {
+        "is_due = TRUE"
+    };
     for use_exclude in [true, false] {
         let exclude = use_exclude && exclude_id.is_some();
         let exclude_clause = if exclude { "AND id != ?2" } else { "" };
         let sql = format!(
             "SELECT {CARD_COLUMNS} FROM card
-             WHERE group_id = ?1 AND (is_due = TRUE OR is_cram = TRUE)
+             WHERE group_id = ?1 AND {pool}
                AND is_paused = FALSE {exclude_clause}
              ORDER BY RANDOM() LIMIT 1"
         );
@@ -205,31 +211,29 @@ pub fn get_cards(deck_id: i64, conn: &Connection) -> Result<Vec<Card>> {
 pub fn get_card_last_seen_dates(deck_id: i64, conn: &Connection) -> Result<Vec<(i64, String)>> {
     conn.prepare(
         r#"
-        SELECT card.id, MAX(cgl.graded_at) AS last_seen
-        FROM card
-        JOIN card_grade_log cgl ON card.id = cgl.card_id
-        WHERE card.group_id = ?1
-        GROUP BY card.id
+        SELECT id, last_seen FROM card
+        WHERE group_id = ?1 AND last_seen IS NOT NULL
         "#,
     )?
     .query_map([deck_id], |row| Ok((row.get(0)?, row.get(1)?)))?
     .collect()
 }
 
-/// Review retention per card, as correct reviews over total reviews. Only cards with at
-/// least one review event appear, so a card never reviewed has no rate and reads as N/A
-pub fn get_card_retention_rates(deck_id: i64, conn: &Connection) -> Result<Vec<(i64, f64)>> {
+/// Review retention and review count per card. Only cards with at least one review
+/// event appear, so a card never reviewed has no rate and reads as N/A
+pub fn get_card_review_stats(deck_id: i64, conn: &Connection) -> Result<Vec<(i64, f64, i64)>> {
     conn.prepare(
         r#"
         SELECT card.id,
-            CAST(SUM(CASE WHEN cgl.grade >= 2 THEN 1 ELSE 0 END) AS REAL) / COUNT(*) AS rate
+            CAST(SUM(CASE WHEN cgl.grade >= 2 THEN 1 ELSE 0 END) AS REAL) / COUNT(*) AS rate,
+            COUNT(*) AS reviews
         FROM card
         JOIN card_grade_log cgl ON card.id = cgl.card_id
         WHERE card.group_id = ?1 AND cgl.old_tier != 0
         GROUP BY card.id
         "#,
     )?
-    .query_map([deck_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+    .query_map([deck_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
     .collect()
 }
 
@@ -281,18 +285,28 @@ pub fn get_pages(notebook_id: i64, conn: &Connection) -> Result<Vec<Page>> {
         ORDER BY created_date ASC, id ASC
         "#,
     )?
-    .query_map([notebook_id], |row| {
-        Ok(Page {
-            id: row.get(0)?,
-            group_id: row.get(1)?,
-            title: row.get(2)?,
-            description: row.get(3)?,
-            content: row.get(4)?,
-            audio_file: row.get(5)?,
-            created_date: row.get(6)?,
-        })
-    })?
+    .query_map([notebook_id], page_from_row)?
     .collect()
+}
+
+pub fn get_page(id: i64, conn: &Connection) -> Result<Page> {
+    conn.query_row(
+        "SELECT id, group_id, title, description, content, audio_file, created_date FROM page WHERE id = ?1",
+        [id],
+        page_from_row,
+    )
+}
+
+fn page_from_row(row: &rusqlite::Row) -> Result<Page> {
+    Ok(Page {
+        id: row.get(0)?,
+        group_id: row.get(1)?,
+        title: row.get(2)?,
+        description: row.get(3)?,
+        content: row.get(4)?,
+        audio_file: row.get(5)?,
+        created_date: row.get(6)?,
+    })
 }
 
 /// The new and review totals for every deck
@@ -327,20 +341,26 @@ pub fn get_notebook_page_counts(conn: &Connection) -> Result<Vec<(i64, i64)>> {
     .collect()
 }
 
+/// Whether a scheduler row s is skipped today, then its first skipped day and its return day
+const SKIP_COLUMNS: &str = "s.skip_from IS NOT NULL
+    AND s.skip_from <= (SELECT date FROM app_date WHERE id = 0)
+    AND (s.skip_until IS NULL OR s.skip_until > (SELECT date FROM app_date WHERE id = 0)),
+    s.skip_from, s.skip_until";
+
 /// Every group in a plan that has a scheduler, along with the scheduler
 pub fn get_plan_srs_groups(plan_id: i64, conn: &Connection) -> Result<Vec<(Group, Scheduler)>> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         r#"
         SELECT
             g.id, g.plan_id, g.name, g.group_type,
-            s.group_id, s.studied_new, s.max_new,
-            s.studied_review, s.max_review, s.can_overflow
+            s.group_id, s.max_new, s.max_review, s.can_overflow,
+            {SKIP_COLUMNS}
         FROM "group" g
         INNER JOIN scheduler s ON s.group_id = g.id
         WHERE g.plan_id = ?1
         ORDER BY g.name COLLATE NOCASE ASC
         "#,
-    )?;
+    ))?;
 
     let results = stmt.query_map([plan_id], |row| {
         let group_type_str: String = row.get(3)?;
@@ -359,11 +379,12 @@ pub fn get_plan_srs_groups(plan_id: i64, conn: &Connection) -> Result<Vec<(Group
 
         let scheduler = Scheduler {
             group_id: row.get(4)?,
-            studied_new: row.get(5)?,
-            max_new: row.get(6)?,
-            studied_review: row.get(7)?,
-            max_review: row.get(8)?,
-            can_overflow: row.get(9)?,
+            max_new: row.get(5)?,
+            max_review: row.get(6)?,
+            can_overflow: row.get(7)?,
+            is_skipped: row.get(8)?,
+            skip_from: row.get(9)?,
+            skip_until: row.get(10)?,
         };
 
         Ok((group, scheduler))
@@ -374,17 +395,20 @@ pub fn get_plan_srs_groups(plan_id: i64, conn: &Connection) -> Result<Vec<(Group
 
 pub fn get_scheduler(group_id: i64, conn: &Connection) -> Result<Scheduler> {
     conn.query_row(
-        "SELECT group_id, studied_new, max_new, studied_review, max_review, can_overflow
-         FROM scheduler WHERE group_id = ?1",
+        &format!(
+            "SELECT s.group_id, s.max_new, s.max_review, s.can_overflow, {SKIP_COLUMNS}
+             FROM scheduler s WHERE s.group_id = ?1"
+        ),
         [group_id],
         |row| {
             Ok(Scheduler {
                 group_id: row.get(0)?,
-                studied_new: row.get(1)?,
-                max_new: row.get(2)?,
-                studied_review: row.get(3)?,
-                max_review: row.get(4)?,
-                can_overflow: row.get(5)?,
+                max_new: row.get(1)?,
+                max_review: row.get(2)?,
+                can_overflow: row.get(3)?,
+                is_skipped: row.get(4)?,
+                skip_from: row.get(5)?,
+                skip_until: row.get(6)?,
             })
         },
     )
@@ -416,7 +440,7 @@ pub fn get_unassigned_groups(conn: &Connection) -> Result<Vec<Group>> {
 
 pub fn get_resources(plan_id: i64, conn: &Connection) -> Result<Vec<Resource>> {
     let mut stmt = conn.prepare(
-        "SELECT id, plan_id, name, type, url, notes FROM resource WHERE plan_id = ?1 ORDER BY name ASC"
+        "SELECT id, plan_id, name, type, url, notes FROM resource WHERE plan_id = ?1 ORDER BY name COLLATE NOCASE ASC"
     )?;
     let rows = stmt
         .query_map([plan_id], |row| {
@@ -441,7 +465,7 @@ pub fn get_todo_resources(todo_id: i64, conn: &Connection) -> Result<Vec<Resourc
         FROM resource r
         INNER JOIN todo_resource tr ON tr.resource_id = r.id
         WHERE tr.todo_id = ?1
-        ORDER BY r.name ASC
+        ORDER BY r.name COLLATE NOCASE ASC
         "#,
     )?;
     let rows = stmt
@@ -496,8 +520,7 @@ pub fn get_group_stats(plan_id: i64, conn: &Connection) -> Result<Vec<GroupStat>
         r#"
         SELECT gs.id, gs.group_id, gs.origin_group_id, gs.plan_id, gs.plan_name,
                COALESCE(g.name, gs.group_name), gs.date,
-               gs.num_promote, gs.num_demote, gs.num_new, gs.time_spent_minutes, gs.retention_rate,
-               gs.is_merged, gs.is_archived
+               gs.num_promote, gs.num_demote, gs.num_new, gs.time_spent_minutes, gs.retention_rate
         FROM group_stats gs
         LEFT JOIN "group" g ON g.id = gs.group_id
         WHERE gs.plan_id = ?1
@@ -518,31 +541,6 @@ pub fn get_group_stats(plan_id: i64, conn: &Connection) -> Result<Vec<GroupStat>
             num_new: row.get(9)?,
             time_spent_minutes: row.get(10)?,
             retention_rate: row.get(11)?,
-            is_merged: row.get(12)?,
-            is_archived: row.get(13)?,
-        })
-    })?
-    .collect()
-}
-
-/// Every reset belonging to a deck this plan has lines for, and since a reset is deck-wide
-/// the same one goes to every plan the deck was studied in to draw its own boundary
-pub fn get_plan_resets(plan_id: i64, conn: &Connection) -> Result<Vec<DeckReset>> {
-    conn.prepare(
-        r#"
-        SELECT origin_group_id, date, after_stat_id
-        FROM deck_reset
-        WHERE origin_group_id IN
-            (SELECT origin_group_id FROM group_stats
-             WHERE plan_id = ?1 AND origin_group_id IS NOT NULL)
-        ORDER BY after_stat_id ASC
-        "#,
-    )?
-    .query_map([plan_id], |row| {
-        Ok(DeckReset {
-            origin_group_id: row.get(0)?,
-            date: row.get(1)?,
-            after_stat_id: row.get(2)?,
         })
     })?
     .collect()
@@ -570,6 +568,7 @@ pub fn get_deleted_plan_ids(conn: &Connection) -> Result<Vec<(i64, String)>> {
 }
 
 pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> {
+    let cats = crate::crud::categories::get_plan_categories(plan_id, conn)?;
     type Row = (
         i64,
         Option<i64>,
@@ -577,7 +576,7 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
         String,
         String,
         String,
-        String,
+        i64,
         Option<String>,
         f64,
         Option<f64>,
@@ -585,6 +584,9 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
         Option<i64>,
         Option<String>,
         Option<String>,
+        Option<i64>,
+        Option<String>,
+        (Option<String>, Option<String>),
     );
     let rows: Vec<Row> = conn
         .prepare(
@@ -592,10 +594,11 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
             SELECT ts.id, ts.todo_id, ts.plan_id, ts.plan_name, ts.date, ts.text, ts.category,
                    ts.details, ts.time_spent_minutes, ts.num_value, ts.variant_id, v.group_id,
                    v.name,
-                   (SELECT m.name FROM unit_variant m WHERE m.group_id = v.group_id
-                    ORDER BY m.position, m.id LIMIT 1)
+                   m.name, ts.todo_position, ts.num_fraction, v.plural, m.plural
             FROM todo_stats ts
             LEFT JOIN unit_variant v ON v.id = ts.variant_id
+            LEFT JOIN unit_variant m ON m.id = (SELECT f.id FROM unit_variant f WHERE f.group_id = v.group_id
+                                                ORDER BY f.position, f.id LIMIT 1)
             WHERE ts.plan_id = ?1
             ORDER BY ts.date DESC, ts.id ASC
             "#,
@@ -616,6 +619,9 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                 row.get(11)?,
                 row.get(12)?,
                 row.get(13)?,
+                row.get(14)?,
+                row.get(15)?,
+                (row.get(16)?, row.get(17)?),
             ))
         })?
         .filter_map(|r| r.ok())
@@ -633,7 +639,8 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                  (SELECT COUNT(*) FROM page p2 WHERE p2.group_id = tp.group_id
                     AND (p2.created_date < tp.created_date
                          OR (p2.created_date = tp.created_date AND p2.id <= tp.id)))
-               END
+               END,
+               tsg.origin_group_id
         FROM todo_stat_group tsg
         LEFT JOIN "group" g ON g.id = tsg.group_id
         LEFT JOIN page tp ON tp.id = tsg.page_id AND tp.group_id = tsg.group_id
@@ -650,6 +657,7 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                 group_type: row.get::<_, Option<String>>(4)?,
                 page_id: row.get::<_, Option<i64>>(5)?,
                 page_number: row.get::<_, Option<i64>>(6)?,
+                origin_id: row.get::<_, Option<i64>>(7)?,
             },
         ))
     })?
@@ -665,7 +673,8 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                COALESCE(r.name, tsr.resource_name),
                COALESCE(r.url, tsr.resource_url),
                COALESCE(r."type", tsr.resource_type),
-               COALESCE(r.notes, tsr.resource_notes)
+               COALESCE(r.notes, tsr.resource_notes),
+               tsr.origin_resource_id
         FROM todo_stat_resource tsr
         LEFT JOIN resource r ON r.id = tsr.resource_id
         WHERE tsr.stat_id IN (SELECT id FROM todo_stats WHERE plan_id = ?1)
@@ -681,6 +690,7 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                 url: row.get::<_, Option<String>>(4)?,
                 resource_type: row.get::<_, Option<String>>(5)?,
                 notes: row.get::<_, Option<String>>(6)?,
+                origin_id: row.get::<_, Option<i64>>(7)?,
             },
         ))
     })?
@@ -705,6 +715,9 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                 unit_group_id,
                 unit_label,
                 unit_name,
+                todo_position,
+                num_fraction,
+                (unit_plural, unit_name_plural),
             )| {
                 TodoStat {
                     id,
@@ -713,14 +726,19 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
                     plan_name,
                     date,
                     text,
-                    category,
+                    category: crate::crud::categories::labels_of(&cats, category),
+                    category_mask: category,
                     details,
                     time_spent_minutes,
                     num_value,
+                    num_fraction,
                     variant_id,
                     unit_group_id,
                     unit_label,
+                    unit_plural,
                     unit_name,
+                    unit_name_plural,
+                    todo_position,
                     groups: stat_groups.remove(&id).unwrap_or_default(),
                     resources: stat_resources.remove(&id).unwrap_or_default(),
                 }
@@ -731,30 +749,29 @@ pub fn get_todo_stats(plan_id: i64, conn: &Connection) -> Result<Vec<TodoStat>> 
     Ok(result)
 }
 
-pub fn get_units(conn: &Connection) -> Result<Vec<Unit>> {
+/// One plan's units, each plan keeping its own list
+pub fn get_units(plan_id: i64, conn: &Connection) -> Result<Vec<Unit>> {
     // One pass over the variants, grouped in Rust, ordered so a group's rows arrive together
     // with the main first, and each carries a count of the entries that chose it
-    let rows: Vec<(i64, i64, String, i64)> = conn
+    let rows: Vec<(i64, UnitVariant)> = conn
         .prepare(
-            "SELECT v.group_id, v.id, v.name,
+            "SELECT v.group_id, v.id, v.name, v.plural,
                     (SELECT COUNT(*) FROM todo_stats t WHERE t.variant_id = v.id)
              FROM unit_variant v
+             WHERE v.plan_id = ?1
              ORDER BY v.group_id, v.position, v.id",
         )?
-        .query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, i64>(3)?))
+        .query_map([plan_id], |row| {
+            Ok((row.get(0)?, UnitVariant { id: row.get(1)?, name: row.get(2)?, plural: row.get(3)?, uses: row.get(4)? }))
         })?
         .filter_map(|r| r.ok())
         .collect();
 
     let mut units: Vec<Unit> = Vec::new();
-    for (group_id, id, name, uses) in rows {
+    for (group_id, variant) in rows {
         match units.last_mut() {
-            Some(u) if u.id == group_id => u.variants.push(UnitVariant { id, name, uses }),
-            _ => units.push(Unit {
-                id: group_id,
-                variants: vec![UnitVariant { id, name, uses }],
-            }),
+            Some(u) if u.id == group_id => u.variants.push(variant),
+            _ => units.push(Unit { id: group_id, variants: vec![variant] }),
         }
     }
     units.sort_by(|a, b| {
@@ -783,11 +800,11 @@ pub fn get_card_grade_log(card_id: i64, conn: &Connection) -> Result<Vec<CardGra
 }
 
 /// Number of most recent graduated reviews that must all be failures for a card to leech
-const LEECH_STREAK: usize = 8;
+const LEECH_STREAK: usize = 6;
 
 /// A card is a leech when its most recent graduated reviews were an unbroken run of Nope or
 /// Rough. Only graduated grades count (old_tier != 0, always 0 to 3), any Fine or Easy breaks
-/// the run, and a reset's synthetic pass row lands here too so a reset card is never a leech.
+/// the run, and a reset wipes the card's grade log so a reset card starts clean.
 pub fn is_card_leech(card_id: i64, conn: &Connection) -> Result<bool> {
     let grades: Vec<i64> = conn
         .prepare(
@@ -911,11 +928,62 @@ mod cram_tests {
         assert_eq!(counts(&conn), (0, 0, 1), "review cleared, still crammed");
         assert!(!next_session_card(&conn, 1, None).unwrap().unwrap().is_due, "back to cram-only");
 
-        // A new day clears every cram
+        // A new day keeps cram, but with no stats line yet only due cards are served
         conn.execute("UPDATE app_date SET date = date(date, '-1 day')", []).unwrap();
+        conn.execute("UPDATE group_stats SET date = date(date, '-1 day')", []).unwrap();
         update_date(&conn).unwrap();
-        assert!(!is_cram(&conn, 20), "the day tick clears the cram flag");
-        assert_eq!(counts(&conn).2, 0, "no cram cards after the tick");
+        assert!(is_cram(&conn, 20), "the day tick keeps the cram flag");
+        conn.execute("UPDATE card SET is_due = FALSE", []).unwrap();
+        assert!(next_session_card(&conn, 1, None).unwrap().is_none(), "cram alone is blocked");
+
+        // The base card is due and in cram at once, so it serves as a review first
+        mark_for_review(20, &conn).unwrap();
+        let base = next_session_card(&conn, 1, None).unwrap().unwrap();
+        assert_eq!(base.id, 20);
+        assert!(base.is_due && base.is_cram, "the base card serves before its cram version");
+
+        // Promoting clears cram along with the review
+        grade_item(20, 3, &mut conn).unwrap();
+        assert!(!is_cram(&conn, 20), "a promote clears cram");
+        assert_eq!(counts(&conn), (0, 0, 0));
+    }
+
+    #[test]
+    fn a_rating_today_opens_cram() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        init_schema(&conn, &PathBuf::from("/tmp/toast-cram-open-test")).unwrap();
+        conn.execute_batch(
+            "INSERT INTO \"group\" (id, name, group_type) VALUES (1, 'deck', 'deck');
+             INSERT INTO plan (id, name) VALUES (1, 'plan');",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO app_date (id, date) VALUES (0, ?1)",
+            [chrono::Local::now().date_naive().to_string()],
+        )
+        .unwrap();
+        add_group_to_plan(
+            1,
+            1,
+            NewScheduler { group_id: 1, max_new: 10, max_review: 10, can_overflow: false },
+            &mut conn,
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO card (id, group_id, front, back, tier, ease, sequence, is_cram)
+             VALUES (10, 1, 'nf', 'nb', 0, 0.0, 0, FALSE), (20, 1, 'rf', 'rb', 3, 0.0, 5, TRUE);",
+        )
+        .unwrap();
+        crate::crud::scheduling::fill_group(1, &conn).unwrap();
+
+        let first = next_session_card(&conn, 1, None).unwrap().unwrap();
+        assert_eq!(first.id, 10, "cram waits while no stats line exists");
+        let again = next_session_card(&conn, 1, Some(10)).unwrap().unwrap();
+        assert_eq!(again.id, 10, "the due card repeats rather than serving cram");
+
+        grade_item(10, 5, &mut conn).unwrap();
+        let cram = next_session_card(&conn, 1, None).unwrap().unwrap();
+        assert_eq!(cram.id, 20, "a rating opens today's line and cram with it");
     }
 }
 
@@ -943,20 +1011,20 @@ mod leech_tests {
     }
 
     #[test]
-    fn eight_failures_running_is_a_leech() {
+    fn six_failures_running_is_a_leech() {
         let mut conn = setup();
-        for _ in 0..7 {
+        for _ in 0..5 {
             grade_item(1, 1, &mut conn).unwrap();
-            assert!(!is_card_leech(1, &conn).unwrap(), "seven in a row is not yet a leech");
+            assert!(!is_card_leech(1, &conn).unwrap(), "five in a row is not yet a leech");
         }
         grade_item(1, 1, &mut conn).unwrap();
-        assert!(is_card_leech(1, &conn).unwrap(), "the eighth failure in a row leeches");
+        assert!(is_card_leech(1, &conn).unwrap(), "the sixth failure in a row leeches");
     }
 
     #[test]
     fn nope_and_rough_both_extend_the_run() {
         let mut conn = setup();
-        for i in 0..8 {
+        for i in 0..6 {
             // Alternate Nope and Rough, both are failures below Fine
             grade_item(1, if i % 2 == 0 { 0 } else { 1 }, &mut conn).unwrap();
         }
@@ -971,28 +1039,41 @@ mod leech_tests {
             [],
         )
         .unwrap();
-        // Card 1 fails eight times running, card 2 only seven
-        for _ in 0..8 {
+        // Card 1 fails six times running, card 2 only five
+        for _ in 0..6 {
             grade_item(1, 1, &mut conn).unwrap();
         }
-        for _ in 0..7 {
+        for _ in 0..5 {
             grade_item(2, 1, &mut conn).unwrap();
         }
         assert_eq!(
             super::get_deck_leech_ids(1, &conn).unwrap(),
             vec![1],
-            "only the card with eight failures in a row is listed"
+            "only the card with six failures in a row is listed"
         );
     }
 
     #[test]
     fn a_fine_breaks_the_run() {
         let mut conn = setup();
-        for _ in 0..8 {
+        for _ in 0..6 {
             grade_item(1, 1, &mut conn).unwrap();
         }
         assert!(is_card_leech(1, &conn).unwrap());
         grade_item(1, 2, &mut conn).unwrap();
         assert!(!is_card_leech(1, &conn).unwrap(), "a Fine clears the streak");
+    }
+}
+
+#[cfg(test)]
+mod resource_order_tests {
+    #[test]
+    fn resources_sort_ignoring_case() {
+        let tmp = tempfile::tempdir().unwrap();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn, tmp.path()).unwrap();
+        conn.execute_batch("INSERT INTO plan (id, name) VALUES (1, 'p'); INSERT INTO resource (plan_id, name) VALUES (1, 'Banana'), (1, 'apple'), (1, 'Cherry');").unwrap();
+        let names: Vec<String> = super::get_resources(1, &conn).unwrap().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["apple", "Banana", "Cherry"]);
     }
 }

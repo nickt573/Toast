@@ -1,7 +1,6 @@
 use crate::app_utils::paths::{is_stored_media, to_relative};
 use rusqlite::{Error, Result};
 use std::{fs, path::Path, path::PathBuf};
-use uuid::Uuid;
 
 pub fn save_card_image(src_path: Option<String>, app_dir: &Path) -> Result<Option<String>> {
     let src = match src_path {
@@ -25,7 +24,7 @@ pub fn save_card_image(src_path: Option<String>, app_dir: &Path) -> Result<Optio
         .and_then(|e| e.to_str())
         .unwrap_or("jpg")
         .to_lowercase();
-    let uuid_name = format!("{}.{}", uuid::Uuid::new_v4(), ext);
+    let uuid_name = crate::app_utils::paths::uuid_media_name(&ext);
     let dest = dest_dir.join(&uuid_name);
     std::fs::copy(&src_path, &dest)
         .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
@@ -45,16 +44,30 @@ pub fn save_page_image(image_path: Option<String>, app_dir: &Path) -> Result<Opt
 
     let src = Path::new(&image_path);
 
-    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
 
     let images_dir = app_dir.join("pages").join("images");
 
     fs::create_dir_all(&images_dir).map_err(|e| Error::InvalidParameterName(e.to_string()))?;
 
-    let filename = format!("{}.{}", Uuid::new_v4(), ext);
+    let filename = crate::app_utils::paths::uuid_media_name(&ext);
     let dest = images_dir.join(&filename);
 
     fs::copy(src, &dest).map_err(|e| Error::InvalidParameterName(e.to_string()))?;
 
     Ok(Some(format!("pages/images/{filename}")))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn page_images_lowercase_their_extension() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("Photo.PNG");
+        std::fs::write(&src, b"img").unwrap();
+        let app = tmp.path().join("app");
+        let page = super::save_page_image(Some(src.to_string_lossy().into()), &app).unwrap().unwrap();
+        assert!(page.starts_with("pages/images/") && page.ends_with(".png"), "{page}");
+        assert!(app.join(&page).is_file());
+    }
 }

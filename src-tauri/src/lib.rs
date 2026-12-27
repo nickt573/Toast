@@ -2,8 +2,10 @@
 // exposes it
 
 use rusqlite::Connection;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::Manager;
 
 pub mod app_utils;
@@ -14,26 +16,82 @@ mod db;
 pub struct AppState {
     pub conn: Mutex<Connection>,
     pub app_dir: PathBuf,
+    /// False while the database couldn't be opened or upgraded, when conn holds nothing
+    pub is_open: AtomicBool,
 }
 
-// Newer macOS composites a bundled icns icon onto a grey squircle, so setting it at runtime
-// the way tauri dev does makes the Dock and app switcher show the PNG as it is
-#[cfg(target_os = "macos")]
-fn set_dock_icon() {
-    use objc2::{AnyThread, MainThreadMarker};
-    use objc2_app_kit::{NSApplication, NSImage};
-    use objc2_foundation::NSData;
-
-    let Some(mtm) = MainThreadMarker::new() else { return };
-    let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
-    if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
-        unsafe { NSApplication::sharedApplication(mtm).setApplicationIconImage(Some(&image)) };
+impl AppState {
+    pub fn db(&self) -> MutexGuard<'_, Connection> {
+        lock_db(&self.conn)
     }
 }
 
+/// A panic mid-command rolls its transaction back, so the connection stays usable afterwards
+pub fn lock_db(conn: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
+    conn.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the database is open, trying once more when it wasn't
+#[tauri::command]
+fn open_data(state: tauri::State<AppState>) -> bool {
+    let mut conn = state.db();
+    if !state.is_open.load(Ordering::Relaxed) {
+        if let Ok(opened) = db::open_database(&state.app_dir) {
+            *conn = opened;
+            state.is_open.store(true, Ordering::Relaxed);
+        }
+    }
+    state.is_open.load(Ordering::Relaxed)
+}
+
+/// Turns a panicking command into a rejected call, since an unwind into the webview ends the app
+fn guard_commands<R: tauri::Runtime>(
+    handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let resolver = invoke.resolver.clone();
+        catch_unwind(AssertUnwindSafe(|| handler(invoke))).unwrap_or_else(|_| {
+            resolver.reject("Toast hit an internal error.");
+            true
+        })
+    }
+}
+
+/// The same guard for a command run off the main thread, where a panic would leave the call waiting forever
+pub fn guard<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err("Toast hit an internal error.".into()))
+}
+
+/// Panics go to the log file, which is the only place a release build can show them
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("panic: {info}");
+        default(info);
+    }));
+}
+
+// The release app's identity, which a dev build must never take on
+#[cfg(debug_assertions)]
+const RELEASE_ID: &str = "com.toast.app";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    log_panics();
+    let context = tauri::generate_context!();
+
+    // Android shares the identifier but installs debug builds under their own id, checked below
+    #[cfg(all(debug_assertions, not(target_os = "android")))]
+    if context.config().identifier == RELEASE_ID {
+        eprintln!("This dev build has the release identifier {RELEASE_ID}, so it would open the release app's data. Use npm run app, npm run ios or npm run android.");
+        std::process::exit(1);
+    }
+
+    // reqwest's rustls panics on mobile without a process-wide provider
+    #[cfg(mobile)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
+    let builder = tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)
@@ -44,33 +102,53 @@ pub fn run() {
                 )])
                 .build(),
         )
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
-        .setup(|app| {
-            #[cfg(target_os = "macos")]
-            set_dock_icon();
+        .plugin(tauri_plugin_dialog::init());
 
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init());
+
+    builder
+        .setup(|app| {
             let app_dir = app
                 .path()
                 .app_data_dir()
                 .expect("failed to get app data dir");
 
+            #[cfg(debug_assertions)]
+            if app_dir.components().any(|c| c.as_os_str() == RELEASE_ID) {
+                eprintln!("This dev build would open the release app's data at {}; refusing.", app_dir.display());
+                std::process::exit(1);
+            }
+
             std::fs::create_dir_all(&app_dir).expect("failed to create app dir");
+
+            // Android's default temp dir is not writable by apps
+            #[cfg(target_os = "android")]
+            if let Ok(cache) = app.path().app_cache_dir() {
+                let tmp = cache.join("tmp");
+                if std::fs::create_dir_all(&tmp).is_ok() {
+                    std::env::set_var("TMPDIR", &tmp);
+                }
+            }
 
             app_utils::togo::recover_interrupted_swap(&app_dir);
             app_utils::togo::sweep_stale_temp();
 
-            let db_path = app_dir.join("database.db");
-
-            let conn = Connection::open(db_path).expect("failed to open database");
-
-            db::init_schema(&conn, &app_dir)?;
+            // A failed open still shows a window, which explains it and can try again
+            let opened = db::open_database(&app_dir);
+            let is_open = opened.is_ok();
+            let conn = match opened {
+                Ok(conn) => conn,
+                Err(_) => rusqlite::Connection::open_in_memory()?,
+            };
 
             log::info!("App started, db at {}", app_dir.display());
 
             app.manage(AppState {
                 conn: Mutex::new(conn),
+                is_open: AtomicBool::new(is_open),
                 app_dir: app_dir,
             });
 
@@ -81,7 +159,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(guard_commands(tauri::generate_handler![
             commands::plans::create_plan,
             commands::plans::get_plans,
             commands::plans::get_plan_summaries,
@@ -120,16 +198,15 @@ pub fn run() {
             commands::groups::delete_notebook,
             commands::cards::create_card,
             commands::cards::save_media_bytes,
+            commands::cards::add_card_media,
             commands::cards::get_cards,
             commands::cards::update_card,
             commands::cards::delete_card,
             commands::cards::set_all_show_similar,
             commands::cards::mark_for_review,
             commands::cards::prioritize_card,
-            commands::cards::reset_deck,
             commands::cards::set_card_paused,
             commands::cards::swap_card,
-            commands::cards::archive_deck_stats,
             commands::cards::get_next_due_card,
             commands::cards::count_due_items,
             commands::cards::grade_item,
@@ -139,12 +216,11 @@ pub fn run() {
             commands::cards::get_deck_leech_ids,
             commands::cards::reset_card,
             commands::cards::get_card_last_seen_dates,
-            commands::cards::get_card_retention_rates,
+            commands::cards::get_card_review_stats,
             commands::pages::create_page,
             commands::pages::get_pages,
             commands::pages::update_page,
             commands::pages::delete_page,
-            commands::pages::save_page_audio,
             commands::pages::read_audio_b64,
             commands::srs::add_group_to_plan,
             commands::srs::remove_group_from_plan,
@@ -157,10 +233,12 @@ pub fn run() {
             commands::srs::clamp_group,
             commands::srs::max_clamp_group,
             commands::srs::add_group_time,
+            commands::srs::get_studied_today,
             commands::srs::get_group_time_today,
             commands::srs::update_date,
             commands::srs::get_current_date,
             commands::srs::is_day_stale,
+            commands::srs::pending_rollover_days,
             commands::srs::is_first_launch,
             commands::resources::create_resource,
             commands::resources::get_resources,
@@ -168,12 +246,9 @@ pub fn run() {
             commands::resources::delete_resource,
             commands::stats::get_plan_streak,
             commands::stats::get_group_stats,
-            commands::stats::get_plan_resets,
             commands::stats::get_todo_stats,
             commands::stats::delete_group_stat,
             commands::stats::delete_group_stats,
-            commands::stats::set_group_stat_archived,
-            commands::stats::set_group_stats_archived,
             commands::stats::delete_todo_stat,
             commands::stats::update_todo_stat,
             commands::stats::bulk_delete_todo_stats,
@@ -181,6 +256,15 @@ pub fn run() {
             commands::stats::set_todo_stat_group_page,
             commands::stats::get_deleted_plan_ids,
             commands::stats::delete_deleted_plan_stats,
+            commands::categories::get_plan_categories,
+            commands::categories::create_category,
+            commands::categories::rename_categories,
+            commands::categories::set_category_color,
+            commands::categories::get_category_usage,
+            commands::categories::delete_category,
+            commands::categories::get_deck_categories,
+            commands::categories::set_deck_category,
+            commands::categories::import_deck_categories,
             commands::units::get_units,
             commands::units::create_unit,
             commands::units::add_variant,
@@ -200,7 +284,27 @@ pub fn run() {
             commands::togo::slot_exists,
             commands::togo::push_package,
             commands::togo::pull_package,
-        ])
-        .run(tauri::generate_context!())
+            commands::togo::restore_before_pull,
+            commands::togo::forget_failed_push,
+            open_data,
+        ]))
+        .run(context)
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_becomes_an_error_and_the_database_still_opens() {
+        assert_eq!(guard(|| Ok(1)), Ok(1));
+        let conn = Mutex::new(Connection::open_in_memory().unwrap());
+        let failed: Result<(), String> = guard(|| {
+            let _held = lock_db(&conn);
+            panic!("test");
+        });
+        assert_eq!(failed, Err("Toast hit an internal error.".into()));
+        assert_eq!(lock_db(&conn).query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+    }
 }

@@ -37,15 +37,11 @@ pub fn save_card_audio_files(src_paths: Vec<String>, app_dir: &Path) -> Result<V
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
-        let uuid_name = if ext.is_empty() {
-            uuid::Uuid::new_v4().to_string()
-        } else {
-            format!("{}.{}", uuid::Uuid::new_v4(), ext)
-        };
+        let uuid_name = crate::app_utils::paths::uuid_media_name(&ext);
         let dest = dest_dir.join(&uuid_name);
-        if std::fs::copy(&src_path, &dest).is_ok() {
-            result.push(format!("cards/audio/{uuid_name}"));
-        }
+        std::fs::copy(&src_path, &dest)
+            .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+        result.push(format!("cards/audio/{uuid_name}"));
     }
 
     Ok(result)

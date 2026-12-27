@@ -1,4 +1,5 @@
 pub mod cards;
+pub mod categories;
 pub mod groups;
 pub mod import;
 pub mod pages;

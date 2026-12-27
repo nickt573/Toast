@@ -1,3 +1,4 @@
+use crate::app_utils::card_media::{require_a_side, split_html_media, CardMedia};
 use crate::crud::create::{create_card_imported, create_deck};
 use crate::crud::models::*;
 use rusqlite::{Connection, Result};
@@ -14,7 +15,7 @@ fn strip_event_handlers(html: &str) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        let is_ws = matches!(b[i], b' ' | b'\t' | b'\n' | b'\r');
+        let is_ws = matches!(b[i], b' ' | b'\t' | b'\n' | b'\r' | b'/');
         if is_ws
             && i + 3 < b.len()
             && b[i + 1].to_ascii_lowercase() == b'o'
@@ -43,10 +44,14 @@ fn strip_event_handlers(html: &str) -> String {
                     if k < b.len() {
                         k += 1;
                     }
-                    out.push(b[i]); // keep the leading whitespace
-                    i = k;
-                    continue;
+                } else {
+                    while k < b.len() && !matches!(b[k], b' ' | b'\t' | b'\n' | b'\r' | b'>') {
+                        k += 1;
+                    }
                 }
+                out.push(b[i]); // keep the leading whitespace
+                i = k;
+                continue;
             }
         }
         out.push(b[i]);
@@ -55,11 +60,137 @@ fn strip_event_handlers(html: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| html.to_string())
 }
 
+/// Elements whose content a browser reads by other rules, so a tag scan can't be trusted near them
+const RAW_CONTENT: [&str; 10] =
+    ["<!", "<style", "<textarea", "<title", "<xmp", "<noscript", "<iframe", "<svg", "<math", "<plaintext"];
+
+/// Drops event handlers from inside tags only, following the browser's own attribute rules, and
+/// writes every src in the one form rewrite_media looks for
+fn clean_tags(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    if RAW_CONTENT.iter().any(|t| lower.contains(t)) {
+        return strip_event_handlers(html);
+    }
+    let b = html.as_bytes();
+    let space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'\x0c');
+    let mut out = String::with_capacity(html.len());
+    let mut i = 0;
+    while let Some(lt) = html[i..].find('<').map(|n| i + n) {
+        out.push_str(&html[i..lt]);
+        let name_at = lt + 1 + usize::from(b.get(lt + 1) == Some(&b'/'));
+        if !b.get(name_at).is_some_and(|c| c.is_ascii_alphabetic()) {
+            out.push('<');
+            i = lt + 1;
+            continue;
+        }
+        let mut p = name_at;
+        while p < b.len() && !space(b[p]) && b[p] != b'/' && b[p] != b'>' {
+            p += 1;
+        }
+        out.push_str(&html[lt..p]);
+        loop {
+            let gap = p;
+            while p < b.len() && (space(b[p]) || b[p] == b'/') {
+                p += 1;
+            }
+            if p >= b.len() || b[p] == b'>' {
+                out.push_str(&html[gap..p]);
+                break;
+            }
+            let start = p;
+            p += 1;
+            while p < b.len() && !space(b[p]) && !matches!(b[p], b'/' | b'>' | b'=') {
+                p += 1;
+            }
+            let name = &html[start..p];
+            let mut end = p;
+            let mut value = None;
+            while p < b.len() && space(b[p]) {
+                p += 1;
+            }
+            if b.get(p) == Some(&b'=') {
+                p += 1;
+                while p < b.len() && space(b[p]) {
+                    p += 1;
+                }
+                match b.get(p) {
+                    Some(q @ (b'"' | b'\'')) => {
+                        let from = p + 1;
+                        let to = html[from..].find(*q as char).map_or(b.len(), |n| from + n);
+                        value = Some(&html[from..to]);
+                        p = (to + 1).min(b.len());
+                    }
+                    _ => {
+                        let from = p;
+                        while p < b.len() && !space(b[p]) && b[p] != b'>' {
+                            p += 1;
+                        }
+                        value = Some(&html[from..p]);
+                    }
+                }
+                end = p;
+            } else {
+                p = end;
+            }
+            let handler = name.len() > 2 && name.as_bytes()[..2].eq_ignore_ascii_case(b"on");
+            if handler {
+                out.push(' ');
+                continue;
+            }
+            out.push_str(&html[gap..start]);
+            match value {
+                Some(v) if name.eq_ignore_ascii_case("src") && !v.contains('"') => {
+                    out.push_str(&format!("src=\"{v}\""));
+                }
+                _ => out.push_str(&html[start..end]),
+            }
+        }
+        i = p;
+    }
+    out.push_str(&html[i..]);
+    out
+}
+
+fn percent_decode(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%').then(|| text.get(i + 1..i + 3)).flatten();
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
+/// The name a file carries in the package, since a card writes it escaped, percent-encoded or both
+fn bundled_name<'a>(name: &str, sources: &'a HashMap<String, PathBuf>) -> Option<(&'a String, &'a PathBuf)> {
+    let unescaped = name
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", "\u{a0}")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&");
+    [name.to_string(), percent_decode(name), percent_decode(&unescaped), unescaped]
+        .iter()
+        .find_map(|n| sources.get_key_value(n))
+}
+
 fn strip_scripts(html: &str) -> String {
     let mut result = String::new();
     let mut rest = html;
     loop {
-        let lower = rest.to_lowercase();
+        let lower = rest.to_ascii_lowercase();
         match lower.find("<script") {
             None => {
                 result.push_str(rest);
@@ -81,31 +212,209 @@ fn strip_scripts(html: &str) -> String {
     result
 }
 
-fn strip_cloze(html: &str) -> String {
-    let mut result = String::new();
+/// Splits fill in the blank text into the question, blanks shown as ___ with any hint, and its answers in order
+fn split_cloze(html: &str) -> (String, Vec<String>) {
+    let mut answers = Vec::new();
+    let question = blank_out(html, &mut answers);
+    (question, answers)
+}
+
+/// The text after a blank's opening {{c1:: when one starts here
+fn cloze_start(text: &str) -> Option<&str> {
+    let rest = text.strip_prefix("{{c")?;
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    rest[digits..].strip_prefix("::").filter(|_| digits > 0)
+}
+
+fn blank_out(html: &str, answers: &mut Vec<String>) -> String {
+    let mut out = String::new();
     let mut rest = html;
-    loop {
-        match rest.find("{{c") {
-            None => {
-                result.push_str(rest);
-                break;
-            }
-            Some(start) => {
-                result.push_str(&rest[..start]);
-                match rest[start..].find("}}") {
-                    None => {
-                        result.push_str(&rest[start..]);
-                        break;
-                    }
-                    Some(end) => {
-                        result.push_str("___");
-                        rest = &rest[start + end + 2..];
-                    }
+    while let Some(at) = rest.find("{{c") {
+        out.push_str(&rest[..at]);
+        let Some(body) = cloze_start(&rest[at..]) else {
+            out.push_str("{{c");
+            rest = &rest[at + 3..];
+            continue;
+        };
+        // Blanks can hold blanks, so the end is the first }} that closes this one
+        let (mut depth, mut pos, mut hint, mut end) = (0, 0, None, None);
+        while pos < body.len() {
+            let here = &body[pos..];
+            if cloze_start(here).is_some() {
+                depth += 1;
+                pos += 3;
+            } else if here.starts_with("}}") {
+                if depth == 0 {
+                    end = Some(pos);
+                    break;
                 }
+                depth -= 1;
+                pos += 2;
+            } else if depth == 0 && hint.is_none() && here.starts_with("::") {
+                hint = Some(pos);
+                pos += 2;
+            } else {
+                pos += here.chars().next().map_or(1, char::len_utf8);
             }
         }
+        let Some(end) = end else {
+            out.push_str(&rest[at..]);
+            return out;
+        };
+        let answer = &body[..hint.unwrap_or(end)];
+        // The outer blank hides the inner ones, so its answer reads as whole text
+        let mut inner = Vec::new();
+        answers.push(if answer.contains("{{c") { reveal(answer, &mut inner) } else { answer.to_string() });
+        out.push_str("___");
+        if let Some(hint) = hint.map(|h| body[h + 2..end].trim()).filter(|h| !h.is_empty()) {
+            out.push_str(&format!(" ({hint})"));
+        }
+        rest = &body[end + 2..];
     }
-    result
+    out.push_str(rest);
+    out
+}
+
+/// Text with its blanks filled in
+fn reveal(html: &str, found: &mut Vec<String>) -> String {
+    let blanked = blank_out(html, found);
+    let mut out = String::new();
+    let mut rest = blanked.as_str();
+    for answer in found.iter() {
+        let Some(at) = rest.find("___") else { break };
+        out.push_str(&rest[..at]);
+        out.push_str(answer);
+        rest = &rest[at + 3..];
+    }
+    out.push_str(rest);
+    out
+}
+
+const QUESTION: &str = " (question)";
+const ANSWER: &str = " (answer)";
+
+/// What a picked field name stands for in one note type: its field, and whether only the blanks' answers
+fn resolve_field(name: &str, layout: &[String]) -> Option<(usize, bool)> {
+    let at = |n: &str| layout.iter().position(|f| f == n);
+    at(name)
+        .map(|ord| (ord, false))
+        .or_else(|| name.strip_suffix(QUESTION).and_then(at).map(|ord| (ord, false)))
+        .or_else(|| name.strip_suffix(ANSWER).and_then(at).map(|ord| (ord, true)))
+}
+
+pub fn media_spans(html: &str) -> Vec<(usize, usize)> {
+    let lower = html.to_ascii_lowercase();
+    let mut spans = Vec::new();
+    let mut pos = 0;
+    while let Some(rel) = lower[pos..].find('<') {
+        let start = pos + rel;
+        let rest = &lower[start + 1..];
+        let name_len = rest.bytes().take_while(|c| c.is_ascii_alphanumeric()).count();
+        let name = &rest[..name_len];
+        let Some(close) = lower[start..].find('>').map(|i| start + i + 1) else { break };
+        let end = match name {
+            "img" => close,
+            "audio" if lower[..close].ends_with("/>") => close,
+            "audio" => lower[close..].find("</audio>").map_or(close, |i| close + i + 8),
+            _ => {
+                pos = start + 1;
+                continue;
+            }
+        };
+        spans.push((start, end));
+        pos = end;
+    }
+    spans
+}
+
+fn has_visible_text(html: &str) -> bool {
+    let mut in_tag = false;
+    let text: String = html
+        .chars()
+        .filter(|&c| match c {
+            '<' => { in_tag = true; false }
+            '>' => { in_tag = false; false }
+            _ => !in_tag,
+        })
+        .collect();
+    !text.replace("&nbsp;", "").trim().is_empty()
+}
+
+const DROP_WITH_CONTENT: [&str; 14] = [
+    "script", "style", "iframe", "object", "audio", "video", "svg", "math", "template",
+    "noscript", "form", "textarea", "select", "title",
+];
+const DROP_TAG: [&str; 8] = ["img", "embed", "link", "meta", "base", "source", "track", "input"];
+
+// Text is left alone so typed characters stay literal, only tags are cleaned
+fn sanitize_edited_html(edited: &str) -> String {
+    let mut out = String::with_capacity(edited.len());
+    let mut rest = edited;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after = &rest[lt..];
+        let Some(gt) = after.find('>') else {
+            out.push_str("&lt;");
+            rest = &after[1..];
+            continue;
+        };
+        let tag = &after[..=gt];
+        rest = &after[gt + 1..];
+        let name = tag[1..]
+            .trim_start_matches('/')
+            .bytes()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_lowercase() as char)
+            .collect::<String>();
+        if DROP_WITH_CONTENT.contains(&name.as_str()) {
+            if !tag.starts_with("</") {
+                let close = format!("</{name}");
+                rest = match rest.to_ascii_lowercase().find(&close) {
+                    Some(i) => rest[i..].find('>').map_or("", |j| &rest[i + j + 1..]),
+                    None => "",
+                };
+            }
+            continue;
+        }
+        if DROP_TAG.contains(&name.as_str()) {
+            continue;
+        }
+        let mut cleaned = strip_event_handlers(tag);
+        for scheme in ["javascript:", "vbscript:"] {
+            while let Some(i) = cleaned.to_ascii_lowercase().find(scheme) {
+                cleaned.replace_range(i..i + scheme.len(), "");
+            }
+        }
+        out.push_str(&cleaned);
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn strip_template_tokens(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(start) = rest.find("{{") {
+        let Some(end) = rest[start..].find("}}") else { break };
+        out.push_str(&rest[..start]);
+        rest = &rest[start + end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn merge_edited_html(stored: &str, edited: &str) -> String {
+    let mut leading = String::new();
+    let mut trailing = String::new();
+    for (start, end) in media_spans(stored) {
+        let tag = &stored[start..end];
+        if has_visible_text(&stored[..start]) {
+            trailing.push_str(tag);
+        } else {
+            leading.push_str(tag);
+        }
+    }
+    format!("{leading}{}{trailing}", sanitize_edited_html(edited))
 }
 
 /// Copies one extracted media file into the cards dir under a fresh UUID name
@@ -123,11 +432,7 @@ fn copy_media_file(src: &Path, filename: &str, app_dir: &Path) -> Option<String>
         return None;
     }
 
-    let safe_name = if ext.is_empty() {
-        uuid::Uuid::new_v4().to_string()
-    } else {
-        format!("{}.{}", uuid::Uuid::new_v4(), ext)
-    };
+    let safe_name = crate::app_utils::paths::uuid_media_name(&ext);
     let dest = dest_dir.join(&safe_name);
     if std::fs::copy(src, &dest).is_ok() {
         Some(format!("{subdir}/{safe_name}"))
@@ -180,8 +485,8 @@ fn rewrite_media(
                     let filename = after[..end].to_string();
                     let dest = match copies.get(&filename) {
                         Some(d) => Some(d.clone()),
-                        None => sources.get(&filename).and_then(|src| {
-                            let copied = copy_media_file(src, &filename, app_dir);
+                        None => bundled_name(&filename, sources).and_then(|(real, src)| {
+                            let copied = copy_media_file(src, real, app_dir);
                             if let Some(ref d) = copied {
                                 copies.insert(filename.clone(), d.clone());
                             }
@@ -242,10 +547,9 @@ fn open_anki_db(tmp_dir: &tempfile::TempDir) -> Result<Connection> {
     let p21b = tmp_dir.path().join("collection.anki21b");
     let p21 = tmp_dir.path().join("collection.anki21");
     let p2 = tmp_dir.path().join("collection.anki2");
+    // Checked before anki2, since newer exports also ship a stub anki2 telling old clients to update
     let path = if p21.exists() {
         p21
-    } else if p2.exists() {
-        p2
     } else if p21b.exists() {
         // Anki's newer export compresses the collection, which SQLite cannot open
         return Err(rusqlite::Error::InvalidParameterName(
@@ -285,12 +589,8 @@ fn extract_zip(apkg_path: &str) -> Result<tempfile::TempDir> {
             .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
 
         // Reject path traversal attempts
-        let name = file.name().to_string();
-        if name.contains("..") || name.starts_with('/') || name.starts_with('\\') {
-            continue;
-        }
-
-        let out_path = tmp_dir.path().join(&name);
+        let Some(name) = file.enclosed_name() else { continue };
+        let out_path = tmp_dir.path().join(name);
 
         if file.is_dir() {
             std::fs::create_dir_all(&out_path)
@@ -345,7 +645,8 @@ fn media_sources(tmp_dir: &tempfile::TempDir) -> Result<HashMap<String, PathBuf>
 
     let mut sources: HashMap<String, PathBuf> = HashMap::new();
     for (num_key, filename) in &media_json {
-        if filename.starts_with('_') {
+        // Anki numbers its files, and any other key could point outside the package
+        if filename.starts_with('_') || num_key.is_empty() || !num_key.bytes().all(|c| c.is_ascii_digit()) {
             continue;
         }
         let src = tmp_dir.path().join(num_key);
@@ -368,7 +669,7 @@ pub struct AnkiField {
 
 /// One note's value for a field, where media names the kinds it carries so the UI can
 /// describe them rather than print them, since the field holds a file and not a word
-#[derive(serde::Serialize, PartialEq)]
+#[derive(serde::Serialize, PartialEq, Clone, Debug)]
 pub struct AnkiSample {
     pub text: String,
     pub media: Vec<String>,
@@ -380,8 +681,8 @@ impl AnkiSample {
     }
 }
 
-const SAMPLES_PER_FIELD: usize = 8;
-const SAMPLE_MAX_CHARS: usize = 90;
+pub const SAMPLES_PER_FIELD: usize = 8;
+pub const SAMPLE_MAX_CHARS: usize = 90;
 
 /// Flattens a raw Anki field to a short line of plain text plus the media it holds
 fn preview_sample(raw: &str) -> AnkiSample {
@@ -433,14 +734,43 @@ fn preview_sample(raw: &str) -> AnkiSample {
     AnkiSample { text, media }
 }
 
+/// One field's tally and the few different values it previews
 #[derive(Default)]
-struct FieldScan {
-    filled: i64,
+pub struct FieldScan {
+    pub filled: i64,
     samples: Vec<AnkiSample>,
 }
 
+impl FieldScan {
+    /// Counts a note's value and may keep it to preview, so every part of the deck has a chance of showing
+    pub fn add(&mut self, sample: AnkiSample, rng: &mut Rng) {
+        if sample.is_empty() {
+            return;
+        }
+        self.filled += 1;
+        if self.samples.contains(&sample) {
+            return;
+        }
+        if self.samples.len() < SAMPLES_PER_FIELD {
+            self.samples.push(sample);
+        } else if let Some(slot) = self.samples.get_mut((rng.next() % self.filled as u64) as usize) {
+            *slot = sample;
+        }
+    }
+
+    pub fn into_field(self, name: String) -> AnkiField {
+        AnkiField { name, note_count: self.filled, samples: self.samples }
+    }
+}
+
 /// Deterministic xorshift, enough to spread samples across the deck without an RNG crate
-struct Rng(u64);
+pub struct Rng(u64);
+
+impl Default for Rng {
+    fn default() -> Self {
+        Rng(0x9E3779B97F4A7C15)
+    }
+}
 
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -451,62 +781,51 @@ impl Rng {
     }
 }
 
-/// Walk every note once, tallying how many fill each field and sampling a few to preview,
-/// across the whole deck since content can start well past the first notes
-fn scan_notes(
-    anki_conn: &Connection,
-    models: &HashMap<i64, Vec<String>>,
-) -> std::result::Result<(i64, HashMap<i64, i64>, HashMap<String, FieldScan>), String> {
-    let mut stmt = anki_conn
-        .prepare("SELECT mid, flds FROM notes")
-        .map_err(|e| e.to_string())?;
+type Models = HashMap<i64, Vec<String>>;
+
+fn each_note(conn: &Connection, mut each: impl FnMut(i64, &str)) -> std::result::Result<(), String> {
+    let mut stmt = conn.prepare("SELECT mid, flds FROM notes").map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))
         .map_err(|e| e.to_string())?;
+    rows.filter_map(|r| r.ok()).for_each(|(mid, flds)| each(mid, &flds));
+    Ok(())
+}
 
-    let mut total: i64 = 0;
-    let mut per_model: HashMap<i64, i64> = HashMap::new();
-    let mut scans: HashMap<String, FieldScan> = HashMap::new();
-    let mut rng = Rng(0x9E3779B97F4A7C15);
-
-    for (mid, flds) in rows.filter_map(|r| r.ok()) {
-        total += 1;
-        *per_model.entry(mid).or_insert(0) += 1;
-
-        let Some(layout) = models.get(&mid) else { continue };
-        let values: Vec<&str> = flds.split(FIELD_SEP).collect();
-
-        for (ord, name) in layout.iter().enumerate() {
-            let Some(value) = values.get(ord) else { continue };
-            let sample = preview_sample(value);
-            if sample.is_empty() {
-                continue;
-            }
-
-            let scan = scans.entry(name.clone()).or_default();
-            scan.filled += 1;
-            if scan.samples.contains(&sample) {
-                continue;
-            }
-
-            if scan.samples.len() < SAMPLES_PER_FIELD {
-                scan.samples.push(sample);
-            } else {
-                // Reservoir sampling, so every distinct value in the deck has an even
-                // chance of showing
-                let roll = (rng.next() % scan.filled.max(1) as u64) as usize;
-                if roll < SAMPLES_PER_FIELD {
-                    scan.samples[roll] = sample;
-                }
+/// Every field to map, in order, with how many notes fill it and what a few of them hold
+fn scan_fields(conn: &Connection, models: &Models, order: &[String]) -> std::result::Result<Vec<AnkiField>, String> {
+    // Each field counts twice, as its question and as the answers its blanks hide
+    let mut scans: Vec<(FieldScan, FieldScan)> = order.iter().map(|_| Default::default()).collect();
+    let place: HashMap<&str, usize> = order.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
+    let mut rng = Rng::default();
+    each_note(conn, |mid, flds| {
+        let Some(layout) = models.get(&mid) else { return };
+        for (name, value) in layout.iter().zip(flds.split(FIELD_SEP)) {
+            let Some(&at) = place.get(name.as_str()) else { continue };
+            let (question, answers) = split_cloze(value);
+            scans[at].0.add(preview_sample(&question), &mut rng);
+            if !answers.is_empty() {
+                scans[at].1.add(preview_sample(&answers.join(", ")), &mut rng);
             }
         }
-    }
+    })?;
 
-    Ok((total, per_model, scans))
+    let mut fields = Vec::new();
+    for (name, (whole, hidden)) in order.iter().zip(scans) {
+        let (question, answer) = (format!("{name}{QUESTION}"), format!("{name}{ANSWER}"));
+        if hidden.filled > 0 && !order.contains(&question) && !order.contains(&answer) {
+            fields.push(whole.into_field(question));
+            fields.push(hidden.into_field(answer));
+        } else {
+            fields.push(whole.into_field(name.clone()));
+        }
+    }
+    Ok(fields)
 }
 
 #[derive(serde::Serialize)]
 pub struct AnkiPeek {
+    pub deck_name: String,
     pub total_notes: i64,
     pub fields: Vec<AnkiField>,
 }
@@ -551,8 +870,14 @@ pub fn peek_anki_fields(apkg_path: &str) -> std::result::Result<AnkiPeek, String
     let tmp_dir = extract_zip(apkg_path).map_err(|e| e.to_string())?;
     let anki_conn = open_anki_db(&tmp_dir).map_err(|e| e.to_string())?;
 
+    let deck_name = read_deck_name(&anki_conn);
     let models = read_models(&anki_conn)?;
-    let (total_notes, per_model, mut scans) = scan_notes(&anki_conn, &models)?;
+    let mut total_notes: i64 = 0;
+    let mut per_model: HashMap<i64, i64> = HashMap::new();
+    each_note(&anki_conn, |mid, _| {
+        total_notes += 1;
+        *per_model.entry(mid).or_insert(0) += 1;
+    })?;
 
     // Biggest note type first so its fields lead the list
     let mut used: Vec<(&i64, &i64)> = per_model.iter().filter(|(_, &c)| c > 0).collect();
@@ -570,6 +895,7 @@ pub fn peek_anki_fields(apkg_path: &str) -> std::result::Result<AnkiPeek, String
 
     if order.is_empty() {
         return Ok(AnkiPeek {
+            deck_name,
             total_notes,
             fields: vec![
                 AnkiField { name: "Field 1".to_string(), note_count: 0, samples: vec![] },
@@ -578,15 +904,8 @@ pub fn peek_anki_fields(apkg_path: &str) -> std::result::Result<AnkiPeek, String
         });
     }
 
-    let fields = order
-        .into_iter()
-        .map(|name| {
-            let scan = scans.remove(&name).unwrap_or_default();
-            AnkiField { name, note_count: scan.filled, samples: scan.samples }
-        })
-        .collect();
-
-    Ok(AnkiPeek { total_notes, fields })
+    let fields = scan_fields(&anki_conn, &models, &order)?;
+    Ok(AnkiPeek { deck_name, total_notes, fields })
 }
 
 /// Join the selected field names for one note, resolving each against the note's own type,
@@ -595,21 +914,35 @@ fn collect_fields(selected: &[String], layout: &[String], values: &[&str]) -> St
     selected
         .iter()
         .filter_map(|name| {
-            let ord = layout.iter().position(|f| f == name)?;
-            let value = values.get(ord)?;
-            let stripped = strip_cloze(value);
+            let (ord, answer) = resolve_field(name, layout)?;
+            let (question, answers) = split_cloze(values.get(ord)?);
+            let stripped = strip_template_tokens(&if answer { answers.join(", ") } else { question });
             (!stripped.trim().is_empty()).then_some(stripped)
         })
         .collect::<Vec<_>>()
         .join("<hr/>")
 }
 
+/// Moves a field's images and audio into the card's media list, the same one hand-made cards use
+/// Markup that would show nothing comes back empty, so a side counts as filled only when it is
+fn lift_media(html: String, side: &str, media: &mut Vec<CardMedia>) -> String {
+    let (text, found) = split_html_media(&html);
+    media.extend(found.iter().map(|(kind, path)| CardMedia::new(side, kind, path)));
+    if has_visible_text(&text) || !media_spans(&text).is_empty() { text } else { String::new() }
+}
+
+fn lift_support(html: Option<String>, media: &mut Vec<CardMedia>) -> Option<String> {
+    html.map(|h| lift_media(h, "support", media)).filter(|t| !t.trim().is_empty())
+}
+
 /// Import outcome, including how many distinct media files the deck referenced but never
 /// bundled so the caller can surface it
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ImportResult {
     pub deck_id: i64,
     pub card_count: usize,
+    /// Notes left out because both their front and their back would be blank
+    pub skipped: usize,
     pub missing_audio: usize,
     pub missing_images: usize,
 }
@@ -618,6 +951,7 @@ pub fn import_anki_deck(
     apkg_path: &str,
     app_dir: &Path,
     conn: &mut Connection,
+    deck_name: String,
     front_fields: Vec<String>,
     back_fields: Vec<String>,
     support_fields: Vec<String>,
@@ -627,7 +961,6 @@ pub fn import_anki_deck(
     let tmp_dir = extract_zip(apkg_path)?;
     let anki_conn = open_anki_db(&tmp_dir)?;
     let sources = media_sources(&tmp_dir)?;
-    let deck_name = read_deck_name(&anki_conn);
     let models = read_models(&anki_conn)
         .map_err(rusqlite::Error::InvalidParameterName)?;
 
@@ -654,17 +987,15 @@ pub fn import_anki_deck(
     let new_deck = create_deck(deck_name, &*tx)?;
 
     let mut card_count = 0;
+    let mut skipped = 0;
     let mut missing = MissingMedia::default();
 
     for note in notes {
         let raw_fields: Vec<&str> = note.flds.split(FIELD_SEP).collect();
-        if raw_fields.is_empty() {
-            continue;
-        }
-
         // Field order is per note type and one file can hold several layouts, so resolve
         // the selected names per note type rather than by ordinal
         let Some(layout) = models.get(&note.mid) else {
+            skipped += 1;
             continue;
         };
 
@@ -672,13 +1003,9 @@ pub fn import_anki_deck(
         let back_cloze = collect_fields(&back_fields, layout, &raw_fields);
         let support_cloze = collect_fields(&support_fields, layout, &raw_fields);
 
-        if front_cloze.trim().is_empty() && back_cloze.trim().is_empty() {
-            continue;
-        }
-
-        let front_html = strip_event_handlers(&strip_scripts(&front_cloze));
-        let back_html = strip_event_handlers(&strip_scripts(&back_cloze));
-        let support_html = strip_event_handlers(&strip_scripts(&support_cloze));
+        let front_html = clean_tags(&strip_scripts(&front_cloze));
+        let back_html = clean_tags(&strip_scripts(&back_cloze));
+        let support_html = clean_tags(&strip_scripts(&support_cloze));
 
         let mut card_media: HashMap<String, String> = HashMap::new();
         let front_clean = rewrite_media(&front_html, &sources, app_dir, &mut card_media, &mut missing);
@@ -689,63 +1016,64 @@ pub fn import_anki_deck(
             Some(rewrite_media(&support_html, &sources, app_dir, &mut card_media, &mut missing))
         };
 
-        // The imported pair is always Some even when empty, since the migration treats a
-        // NULL pair as an unmigrated row and would clobber the user fields
+        let mut media = Vec::new();
         let new_card = NewCard {
             group_id: new_deck.id,
-            front: String::new(),
-            back: String::new(),
+            front: lift_media(front_clean, "front", &mut media),
+            back: lift_media(back_clean, "back", &mut media),
             show_similar: show_similar,
             is_uploaded: true,
-            support: None,
-            imported_front: Some(front_clean),
-            imported_back: Some(back_clean),
-            imported_support: support_clean,
-            front_image: None,
-            back_image: None,
-            front_audio: None,
-            back_audio: None,
+            import_source: Some("anki".to_string()),
+            support: lift_support(support_clean, &mut media),
+            media,
         };
 
+        // Checked last, once files missing from the package are gone from both sides
+        if require_a_side(&new_card.front, &new_card.back, &new_card.media).is_err() {
+            skipped += 1;
+            continue;
+        }
         create_card_imported(new_card, &tx)?;
         card_count += 1;
 
         if create_flipped {
             // A fresh media map, so the flipped copy gets its own file copies
-            let mut flipped_media: HashMap<String, String> = HashMap::new();
-            let flipped_front = rewrite_media(&back_html, &sources, app_dir, &mut flipped_media, &mut missing);
-            let flipped_back = rewrite_media(&front_html, &sources, app_dir, &mut flipped_media, &mut missing);
+            let mut flipped_copies: HashMap<String, String> = HashMap::new();
+            let flipped_front = rewrite_media(&back_html, &sources, app_dir, &mut flipped_copies, &mut missing);
+            let flipped_back = rewrite_media(&front_html, &sources, app_dir, &mut flipped_copies, &mut missing);
             let flipped_support = if support_html.trim().is_empty() {
                 None
             } else {
-                Some(rewrite_media(&support_html, &sources, app_dir, &mut flipped_media, &mut missing))
+                Some(rewrite_media(&support_html, &sources, app_dir, &mut flipped_copies, &mut missing))
             };
 
+            let mut flipped_media = Vec::new();
             let flipped = NewCard {
                 group_id: new_deck.id,
-                front: String::new(),
-                back: String::new(),
+                front: lift_media(flipped_front, "front", &mut flipped_media),
+                back: lift_media(flipped_back, "back", &mut flipped_media),
                 show_similar: show_similar,
                 is_uploaded: true,
-                support: None,
-                imported_front: Some(flipped_front),
-                imported_back: Some(flipped_back),
-                imported_support: flipped_support,
-                front_image: None,
-                back_image: None,
-                front_audio: None,
-                back_audio: None,
+                import_source: Some("anki".to_string()),
+                support: lift_support(flipped_support, &mut flipped_media),
+                media: flipped_media,
             };
             create_card_imported(flipped, &tx)?;
             card_count += 1;
         }
     }
 
+    if card_count == 0 {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "Every card would be blank with these fields.".into(),
+        ));
+    }
     tx.commit()?;
 
     Ok(ImportResult {
         deck_id: new_deck.id,
         card_count,
+        skipped,
         missing_audio: missing.audio.len(),
         missing_images: missing.images.len(),
     })
@@ -860,6 +1188,78 @@ mod tests {
     }
 
     #[test]
+    fn blanks_split_into_question_and_answers() {
+        let split = |t: &str| {
+            let (q, a) = split_cloze(t);
+            (q, a.join(", "))
+        };
+        assert_eq!(split("{{c1::Paris}} is in {{c2::France::country}}"), ("___ is in ___ (country)".into(), "Paris, France".into()));
+        assert_eq!(split("{{c1::a {{c2::b}} c::hint}} d"), ("___ (hint) d".into(), "a b c".into()));
+        assert_eq!(split("no blanks, {{contact}} {{c1:x}}"), ("no blanks, {{contact}} {{c1:x}}".into(), "".into()));
+        assert_eq!(split("open {{c1::never closed"), ("open {{c1::never closed".into(), "".into()));
+        assert_eq!(split("{{c1::日本}}の{{c10::首都::しゅと}}"), ("___の___ (しゅと)".into(), "日本, 首都".into()));
+        assert_eq!(split("{{c1::}}"), ("___".into(), "".into()));
+    }
+
+    fn write_deck(dir: &Path, names: &[&str], notes: &[String]) -> String {
+        let col_path = dir.join("collection.anki2");
+        let conn = Connection::open(&col_path).unwrap();
+        conn.execute_batch("CREATE TABLE col (id INTEGER PRIMARY KEY, models TEXT, decks TEXT); CREATE TABLE notes (id INTEGER PRIMARY KEY, mid INTEGER, flds TEXT);").unwrap();
+        let flds: Vec<_> = names.iter().enumerate().map(|(i, n)| serde_json::json!({ "ord": i, "name": n })).collect();
+        conn.execute("INSERT INTO col (id, models, decks) VALUES (1, ?1, '{}')", [serde_json::json!({ "1": { "flds": flds } }).to_string()]).unwrap();
+        for n in notes {
+            conn.execute("INSERT INTO notes (mid, flds) VALUES (1, ?1)", [n]).unwrap();
+        }
+        drop(conn);
+        let path = dir.join("test.apkg");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file::<_, ()>("collection.anki2", Default::default()).unwrap();
+        zip.write_all(&std::fs::read(&col_path).unwrap()).unwrap();
+        zip.start_file::<_, ()>("media", Default::default()).unwrap();
+        zip.write_all(b"{}").unwrap();
+        zip.finish().unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn each_field_previews_its_own_different_values() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Rare sits on one note in fifty, Level holds three values and Same only one
+        let notes: Vec<String> = (0..1000)
+            .map(|i| format!("w{i}\x1f{}\x1fN{}\x1fsame", if i % 50 == 7 { format!("r{i}") } else { String::new() }, i % 3))
+            .collect();
+        let peek = peek_anki_fields(&write_deck(tmp.path(), &["Word", "Rare", "Level", "Same"], &notes)).unwrap();
+        let shown = |i: usize| {
+            let f = &peek.fields[i];
+            let different: HashSet<_> = f.samples.iter().map(|s| s.text.as_str()).collect();
+            assert_eq!(different.len(), f.samples.len());
+            (f.note_count, f.samples.len())
+        };
+        assert_eq!(shown(0), (1000, SAMPLES_PER_FIELD));
+        assert_eq!(shown(1), (20, SAMPLES_PER_FIELD));
+        assert_eq!(shown(2), (1000, 3));
+        assert_eq!(shown(3), (1000, 1));
+    }
+
+    #[test]
+    fn blanks_import_to_the_sides_picked() {
+        let tmp = tempfile::tempdir().unwrap();
+        let notes = vec!["{{c1::Paris}} is the capital of {{c2::France::country}}\x1fOn the Seine".to_string(), "Plain note\x1f".to_string()];
+        let apkg = write_deck(tmp.path(), &["Text", "Extra"], &notes);
+        let peek = peek_anki_fields(&apkg).unwrap();
+        let shown: Vec<_> = peek.fields.iter().map(|f| (f.name.as_str(), f.note_count)).collect();
+        assert_eq!(shown, vec![("Text (question)", 2), ("Text (answer)", 1), ("Extra", 1)]);
+
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn, tmp.path()).unwrap();
+        let result = import_anki_deck(&apkg, tmp.path(), &mut conn, "Geo".into(), vec!["Text (question)".into()], vec!["Text (answer)".into()], vec!["Extra".into()], false, false).unwrap();
+        assert_eq!((result.card_count, result.skipped), (2, 0));
+        let cards: Vec<(String, String)> = conn.prepare("SELECT front, back FROM card ORDER BY id").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(cards[0], ("___ is the capital of ___ (country)".into(), "Paris, France".into()));
+        assert_eq!(cards[1], ("Plain note".into(), "".into()));
+    }
+
+    #[test]
     fn samples_truncate_and_report_mixed_media() {
         let long = "ながい".repeat(80);
         let sample = preview_sample(&format!(
@@ -884,6 +1284,7 @@ mod tests {
             &apkg,
             app_dir,
             &mut conn,
+            "Imported".to_string(),
             vec!["Romaji".to_string()],
             vec!["Kanji".to_string(), "Expression".to_string()],
             vec![],
@@ -894,7 +1295,7 @@ mod tests {
         assert_eq!(result.card_count, 3);
 
         let mut stmt = conn
-            .prepare("SELECT imported_front, imported_back FROM card WHERE group_id = ?1 ORDER BY id")
+            .prepare("SELECT front, back FROM card WHERE group_id = ?1 ORDER BY id")
             .unwrap();
         let cards: Vec<(String, String)> = stmt
             .query_map([result.deck_id], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -907,6 +1308,146 @@ mod tests {
         assert_eq!(cards[0], ("issai".to_string(), "一歳".to_string()));
         assert_eq!(cards[1], ("zero".to_string(), "ゼロ".to_string()));
         assert_eq!(cards[2], ("ni sai".to_string(), "二歳".to_string()));
+    }
+
+    fn import_pair(apkg: &str, dir: &Path, front: &str, back: &str) -> (Result<ImportResult>, Vec<(String, String, String)>) {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn, dir).unwrap();
+        let result = import_anki_deck(apkg, dir, &mut conn, "Imported".into(), vec![front.into()], vec![back.into()], vec![], false, false);
+        let cards = conn
+            .prepare("SELECT front, back, media FROM card ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        let decks: i64 = conn.query_row(r#"SELECT COUNT(*) FROM "group""#, [], |r| r.get(0)).unwrap();
+        assert_eq!(decks, i64::from(result.is_ok()), "a failed import leaves no deck behind");
+        (result, cards)
+    }
+
+    fn write_notes(dir: &Path, notes: &[&str], files: &[(&str, &str)]) -> String {
+        let col = dir.join("collection.anki2");
+        let _ = std::fs::remove_file(&col);
+        let conn = Connection::open(&col).unwrap();
+        conn.execute_batch(
+            r#"CREATE TABLE col (id INTEGER PRIMARY KEY, models TEXT, decks TEXT);
+               CREATE TABLE notes (id INTEGER PRIMARY KEY, mid INTEGER, flds TEXT);
+               INSERT INTO col VALUES (1, '{"1":{"id":1,"name":"B","flds":[{"ord":0,"name":"F"},{"ord":1,"name":"B"}]}}', '{}');"#,
+        )
+        .unwrap();
+        for n in notes {
+            conn.execute("INSERT INTO notes (mid, flds) VALUES (1, ?1)", [n]).unwrap();
+        }
+        drop(conn);
+        let path = dir.join("n.apkg");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file::<_, ()>("collection.anki2", Default::default()).unwrap();
+        zip.write_all(&std::fs::read(&col).unwrap()).unwrap();
+        let manifest: HashMap<&str, &str> = files.iter().copied().collect();
+        zip.start_file::<_, ()>("media", Default::default()).unwrap();
+        zip.write_all(serde_json::to_string(&manifest).unwrap().as_bytes()).unwrap();
+        for (key, _) in files.iter().filter(|(k, _)| !k.contains('/')) {
+            zip.start_file::<_, ()>(*key, Default::default()).unwrap();
+            zip.write_all(b"file").unwrap();
+        }
+        zip.finish().unwrap();
+        path.to_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn a_note_may_miss_one_side_but_not_both() {
+        let tmp = tempfile::tempdir().unwrap();
+        let apkg = write_apkg(tmp.path());
+        // Only the third note fills Late, and only the second has a Sound, whose file isn't bundled
+        let (result, cards) = import_pair(&apkg, tmp.path(), "Late", "Romaji");
+        let result = result.unwrap();
+        assert_eq!((result.card_count, result.skipped), (3, 0));
+        assert_eq!((cards[0].0.as_str(), cards[0].1.as_str()), ("", "issai"));
+        assert_eq!((cards[2].0.as_str(), cards[2].1.as_str()), ("shows up late", "ni sai"));
+
+        let (result, cards) = import_pair(&apkg, tmp.path(), "Late", "Sound");
+        let result = result.unwrap();
+        assert_eq!((result.card_count, result.skipped, result.missing_audio), (1, 2, 1));
+        assert_eq!(cards[0].0, "shows up late");
+
+        let (result, cards) = import_pair(&apkg, tmp.path(), "Unused", "Sound");
+        assert!(result.unwrap_err().to_string().contains("blank"));
+        assert!(cards.is_empty());
+    }
+
+    #[test]
+    fn markup_that_shows_nothing_counts_as_blank() {
+        let tmp = tempfile::tempdir().unwrap();
+        let apkg = write_notes(tmp.path(), &["<br>\x1fback", "&nbsp;\x1f<div></div>", "[sound:gone.mp3]\x1f<br>"], &[]);
+        let (result, cards) = import_pair(&apkg, tmp.path(), "F", "B");
+        let result = result.unwrap();
+        assert_eq!((result.card_count, result.skipped), (1, 2));
+        assert_eq!((cards[0].0.as_str(), cards[0].1.as_str()), ("", "back"));
+    }
+
+    #[test]
+    fn only_tags_lose_event_handlers() {
+        for (html, want) in [
+            ("the onion = la cebolla", "the onion = la cebolla"),
+            ("x one=uno <b>y</b>", "x one=uno <b>y</b>"),
+            ("a < b on=c", "a < b on=c"),
+            ("<b ONCLICK='go()' class=\"k\">t</b>", "<b  class=\"k\">t</b>"),
+            ("<img src=a.png onerror=x()>", "<img src=\"a.png\" >"),
+            ("<img SRC = 'a.png'/>", "<img src=\"a.png\"/>"),
+            ("<img alt=\">\" onerror=x()>", "<img alt=\">\" >"),
+            ("<img x'y=\"'>\" onerror=x()>", "<img x'y=\"'>\" >"),
+            ("<img =\"> <img alt=\" > \" onerror=x()>", "<img =\"> <img alt=\" > \" >"),
+            ("<b title=\"あẞ\" onclick=x", "<b title=\"あẞ\" "),
+        ] {
+            assert_eq!(clean_tags(html), want, "{html}");
+        }
+        // Near raw content the whole text is still stripped the old way
+        assert!(!clean_tags("<style><img alt=\"</style><img onerror=x()>\">").contains("onerror"));
+    }
+
+    #[test]
+    fn media_names_are_found_however_the_card_writes_them() {
+        let tmp = tempfile::tempdir().unwrap();
+        let files = [("0", "a&b.png"), ("1", "my cat é.jpg"), ("2", "100%.png"), ("3", "a%20b.mp3"), ("4", "it's.png")];
+        let apkg = write_notes(
+            tmp.path(),
+            &[
+                "<img src=\"a&amp;b.png\">\x1f<img src=\"a&b.png\">",
+                "<img src=\"my%20cat%20%C3%A9.jpg\">\x1f<img src='my cat é.jpg'>",
+                "<img src=\"100%.png\">\x1f<img src=100%.png>",
+                "[sound:a%20b.mp3]\x1f<img src=\"it&#39;s.png\">",
+            ],
+            &files,
+        );
+        let (result, cards) = import_pair(&apkg, tmp.path(), "F", "B");
+        let result = result.unwrap();
+        assert_eq!((result.card_count, result.missing_images, result.missing_audio), (4, 0, 0));
+        for (front, back, media) in cards {
+            assert_eq!((front.as_str(), back.as_str()), ("", ""));
+            assert_eq!(media.matches("cards/").count(), 2, "{media}");
+        }
+    }
+
+    #[test]
+    fn a_package_cant_name_a_file_outside_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        let secret = tmp.path().join("secret.txt");
+        std::fs::write(&secret, b"SECRET").unwrap();
+        let apkg = write_notes(tmp.path(), &["<img src=\"x.png\">hi\x1fback"], &[(secret.to_str().unwrap(), "x.png")]);
+        let (result, cards) = import_pair(&apkg, tmp.path(), "F", "B");
+        assert_eq!(result.unwrap().missing_images, 1);
+        assert_eq!(cards[0].2, "[]");
+    }
+
+    #[test]
+    fn edits_keep_media_and_formatting_and_typed_text_stays_literal() {
+        let stored = r#"<img src="cards/images/a.png"><ruby>字<rt>じ</rt></ruby><hr/><audio controls src="cards/audio/b.mp3"></audio>"#;
+        let edited = r#"<ruby>字<rt>じ</rt></ruby> &lt;b&gt;hi&lt;/b&gt; {{c1::x}} onx=1 javascript: <br><span style="color: red" onclick="z">red</span><script>x()</script><img src=x onerror=y><a href="JavaScript:q">l</a>"#;
+        assert_eq!(
+            merge_edited_html(stored, edited),
+            r#"<img src="cards/images/a.png"><ruby>字<rt>じ</rt></ruby> &lt;b&gt;hi&lt;/b&gt; {{c1::x}} onx=1 javascript: <br><span style="color: red" >red</span><a href="q">l</a><audio controls src="cards/audio/b.mp3"></audio>"#
+        );
     }
 
     #[test]

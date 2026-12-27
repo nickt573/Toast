@@ -2,7 +2,8 @@
 /// since import always writes double quotes and only hand-edited HTML would differ
 pub fn extract_audio_paths_from_html(html: &str) -> Vec<String> {
     let mut paths = Vec::new();
-    let lower_html = html.to_lowercase();
+    // ASCII only, since a full lowercase can change byte lengths and split a character below
+    let lower_html = html.to_ascii_lowercase();
     let mut search_start = 0;
 
     while let Some(rel_start) = lower_html[search_start..].find("<audio") {
@@ -22,4 +23,17 @@ pub fn extract_audio_paths_from_html(html: &str) -> Vec<String> {
         search_start = start + 6;
     }
     paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letters_that_change_length_in_lowercase_dont_shift_the_path() {
+        for lead in ["ẞ", "İ", "GROẞ あ", "ẞẞẞİ"] {
+            let html = format!("{lead}<AUDIO controls src=\"cards/audio/a.mp3\"></audio>あ");
+            assert_eq!(extract_audio_paths_from_html(&html), vec!["cards/audio/a.mp3"], "{lead}");
+        }
+    }
 }

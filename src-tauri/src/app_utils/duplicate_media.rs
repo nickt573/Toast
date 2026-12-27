@@ -1,10 +1,9 @@
-use crate::app_utils::manage_img::extract_image_paths_from_html;
+use crate::app_utils::manage_img::{extract_image_paths_from_html, is_page_media_node};
 use crate::app_utils::paths::{resolve_media_path, to_relative, MEDIA_SUBDIRS};
 use rusqlite::{Error, Result};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
-use uuid::Uuid;
 
 /// Copies one referenced media file to a fresh uuid-named file in the same subdir, with a
 /// cache so a file referenced twice makes one copy, and a missing source passes through
@@ -38,11 +37,7 @@ pub fn copy_media_file(
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("");
-    let new_name = if ext.is_empty() {
-        Uuid::new_v4().to_string()
-    } else {
-        format!("{}.{}", Uuid::new_v4(), ext)
-    };
+    let new_name = crate::app_utils::paths::uuid_media_name(ext);
     let new_rel = format!("{subdir}/{new_name}");
 
     let dest = app_dir.join(subdir).join(&new_name);
@@ -116,7 +111,7 @@ fn remap_image_nodes(
     cache: &mut HashMap<String, String>,
 ) -> Result<()> {
     if let Some(obj) = node.as_object_mut() {
-        if obj.get("type").and_then(|t| t.as_str()) == Some("image") {
+        if is_page_media_node(obj) {
             if let Some(attrs) = obj.get_mut("attrs") {
                 if let Some(src) = attrs.get("src").and_then(|s| s.as_str()).map(String::from) {
                     let new = copy_media_file(&src, app_dir, cache)?;

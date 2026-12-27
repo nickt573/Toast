@@ -1,3 +1,4 @@
+pub mod categories;
 pub mod create;
 pub mod delete;
 pub mod models;
