@@ -6,12 +6,13 @@
   z-index: 900;
 }
 
-/* Sits below the navbar so the highlighted tab stays visible */
+/* The bottom edge is pinned so the arrows never move, each step growing upward from there
+   and sitting around the middle of the window */
 .howto-card {
   position: absolute;
-  top: 86px;
+  top: calc(50% + 130px);
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -100%);
   width: 400px;
   max-width: calc(100vw - 48px);
   background: var(--t-surface);
@@ -34,7 +35,9 @@ button.howto-close {
   font-size: 16px;
   line-height: 1;
 }
-button.howto-close:hover { background: var(--t-surface-2); color: var(--t-text); }
+button.howto-close:hover { background: none; color: var(--t-text-2); }
+html:not(.t-mobile) button.howto-close { width: 20px; height: 20px; }
+html:not(.t-mobile) button.howto-close:hover { color: var(--t-red); }
 
 .howto-title { font-family: var(--t-font-head); font-size: 17px; font-weight: 800; color: var(--t-text); margin-bottom: 8px; }
 .howto-body { font-size: 13px; line-height: 1.6; color: var(--t-text-2); margin-bottom: 16px; }
@@ -42,9 +45,9 @@ button.howto-close:hover { background: var(--t-surface-2); color: var(--t-text);
 /* Three columns instead of a spread row, so the count sits on the middle of the sheet
    rather than halfway between the two controls. The last page swaps the wider Done
    button in for the arrow, and the number stays put. */
-.howto-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+.howto-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; min-height: 28px; }
 .howto-nav > :last-child { justify-self: end; }
 .howto-count { font-size: 11px; color: var(--t-text-3); font-variant-numeric: tabular-nums; user-select: none; }
 button.howto-arrow { width: 34px; padding: 4px 0; font-size: 15px; line-height: 1; }
-button.howto-arrow:disabled { opacity: 0.35; cursor: default; }
+button.howto-arrow:disabled { opacity: 0.45; cursor: default; }
 button.howto-done { padding: 4px 14px; font-size: 12px; }
