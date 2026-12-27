@@ -1,45 +1,42 @@
 # Toast
 
-Learning a language is an intense process, and there is an overwhelming amount of tools and resources available online. Toast is a desktop app for learning foreign languages and keeping your study life organized. Toast itself is not an all-in-one study tool, but instead a hub where you can keep track of all of your favorite language-learning resources. Toast offers a few optional lightweight study features, like SRS flashcard decks and rich text notebooks, and combines them with daily planning and external resource tracking, so the things you need to review show up on the right day and the rest stays out of your way. Everything lives on your computer. There are no accounts, and no data leaves your machine unless you choose to sync it with Toast to Go.
+Learning a language takes a lot of work, and there are an overwhelming number of tools and resources online. Toast is a desktop app that helps you learn a language and keep your studying organized. It isn't meant to be an all-in-one study tool. It's a place to keep track of all the language-learning resources you already like. It also has a few optional study features of its own, such as flashcard decks and notebooks, along with daily planning so you can see what you need to review each day. Your data is stored on your computer. There are no accounts, and nothing leaves your machine unless you choose to sync it with Toast to Go.
 
-## What's Inside
+## Features
 
-- **Decks**: Study flashcards with images and audio, reviewed on a spaced repetition schedule. Cards you know well come back less often, cards you miss come back sooner. Create 'searchable' cards that ensure you never confuse similar cards while studying, and use Toast's unique 'support' field to have things like example sentences, mnemonics, pronunciation guides, and more on each of your cards. You can also import your favorite existing Anki decks (.apkg files) and map how they should look in Toast.
-- **Notebooks**: Take rich notes with formatting like tables, images, and audio recordings to do things like practice writing, keep a journal, or answer practice questions.
-- **Plans**: Bring it all together and build daily study plans with todo-list items separated by core language skill (reading, speaking, grammar, etc.), track external resources, and link decks for SRS study. Each morning you get a dashboard of what's due today.
-- **Stats**: View retention rates, study streaks, time spent, and charts of your progress over time. Stats persist even when the content it refers to is deleted, so you as the user get to decide what is included in your stats.
-- **Toast to Go**: Carry your whole Toast (decks, notebooks, plans, and stats) between machines with one push and one pull. No account needed.
+You can study flashcard decks with images and audio on a spaced repetition schedule, so the cards you know well come up less often than the ones you miss. If you already use Anki, you can import your decks (.apkg files) and choose how they should look in Toast. You can also import cards from CSV, TSV, TXT and JSON files.
 
-The point of Toast is to not force any features on you. Prefer another flashcard resource over Toast's decks? Skip our decks and tag it as an external resource instead. Toast is designed to keep track of all of your favorite language tools and doesn't require that you use ours.
+Notebooks support formatting, tables, images, and audio recordings. You might use one to practice writing, keep a journal, or answer practice questions.
 
-## Searchable Cards and Support
+Plans are where you set up your daily studying. You can add todo items for each language skill (reading, speaking, grammar, and so on), keep track of external resources, and link decks to review. Each day, Toast shows you what's due.
 
-Two deck features work together to keep study sessions clean: searchable cards and the support field.
+The stats page has your retention rates, study streaks, time spent, and charts of your progress over time. Stats are kept even if you delete what they came from, so you decide what gets counted.
 
-**Searchable** cards appear in the similar cards panel during study. When a card comes up, Toast searches the deck for other searchable cards that share a term with it and lists them next to the card, so words that look alike or share a meaning can be compared on the spot instead of confused. Matching works on the front and back text of a card: separate terms with commas, and anything in parentheses is ignored. Cards that match the front of the studied card are listed first, followed by cards that only match the back.
+You don't have to use all of these. If you like another flashcard app better than Toast's decks, you can add it as an external resource and use that instead.
 
-**Support** is an optional extra field shown after you flip a card, below the back. It's the place for example sentences, mnemonics, pronunciation guides, and context notes. The similar cards panel only ever matches against a card's front and back, so anything in the support field stays out of it and an example sentence full of common words adds context to its own card without bringing unrelated cards into the panel. If you create a flipped copy of a card, both copies keep the same support.
+## Similar Cards and Support
 
-When importing an Anki deck, you can map any of its fields to support. All fields mapped this way can't be edited after import, but you can always add additional support.
+You can turn on Show similar for a card to compare it with the rest of its deck. While you study that card, Toast looks for other cards that share a term with it and lists them beside it, which helps with words that look alike or mean similar things. It compares the text on the front and back of each card. Separate multiple terms with commas or semicolons. Anything in parentheses is ignored. Cards that match the front are listed before cards that only match the back.
+
+Cards also have an optional support field, which appears below the back after you flip the card. It's useful for example sentences, mnemonics, pronunciation guides, and notes. The similar cards panel doesn't search this field, so a long example sentence won't fill the panel with unrelated cards. If you make a flipped copy of a card, both copies keep the same support.
+
+When importing a deck, you can map any of its fields to support, and edit them afterwards like on any other card.
 
 ## Toast to Go
 
-Toast to Go moves your whole Toast between machines without an account. Each install has its own ID. **Push** uploads everything, like decks, notebooks, plans, stats, and media, under your ID, overwriting your previous push. **Pull** takes an ID from another machine and replaces everything on this one with that machine's last push, so it's for moving in, not merging: whatever was on the pulling machine is erased. Toast warns you before it does this and tells you exactly what it found at that ID.
+Toast to Go copies your Toast from one machine to another without an account. Each install has its own ID. When you push, your decks, notebooks, plans, stats, and media are uploaded under that ID, replacing your previous push. When you pull, you enter the ID of another machine, and everything on the current machine is replaced with that machine's last push. Pulling does not merge the two, so anything that was only on the current machine is erased. Before this happens, Toast shows you what it found at that ID and warns you.
 
-A few rules:
+Anyone who has your ID can read and copy your data, so only share it with your own machines. The app hides IDs the way it would a password, and you can copy yours without revealing it.
 
-- Your ID is the key. Anyone who has it can read and copy your data, which is why the app masks IDs like passwords and lets you copy without revealing. Share it only with your other machines.
-- Any key you pull from must run on the same or an older version of Toast. A package from a newer version is refused.
-- You can't pull from the future. If a package's push date is ahead of this machine's, the pull is refused.
-- You can choose what happens when Toast closes: always push, ask, or never.
+A pull is refused if the data was pushed from a newer version of Toast than the one you're running, or if its push date is later than the date your copy of Toast is on. You can also choose whether Toast pushes when you close it. The options are always, ask, or never.
 
-Packages are stored in Cloudflare R2 behind a small Worker (see `worker/`), capped at 1 GB each, with rate limits on uploads. If you're building from source you can point the app at your own Worker with the `TOAST_TOGO_ENDPOINT` environment variable at build time, and deploy your own from the `worker/` directory with `npx wrangler deploy`.
+Uploads are stored in Cloudflare R2 behind a small Worker (see `worker/`). Each one is limited to 1 GB, and uploads are rate limited. If you're building from source, you can deploy your own Worker from the `worker/` directory with `npx wrangler deploy`, then set the `TOAST_TOGO_ENDPOINT` environment variable at build time to point the app at it.
 
 ## Download and Updates
 
 Download the latest version here: https://github.com/nickt573/Toast/releases/latest
 
-Scroll down to **Assets** and pick the file for your computer:
+Scroll down to Assets and pick the file for your computer.
 
 | Computer | File |
 |---|---|
@@ -47,15 +44,15 @@ Scroll down to **Assets** and pick the file for your computer:
 | Windows | `Toast_x.x.x_x64-setup.exe` |
 | Linux | `Toast_x.x.x_amd64.AppImage` |
 
-***Mac users:** Toast isn't signed with an Apple certificate yet, so macOS will refuse to open it normally on the first launch. After attempting to launch, you must go to System Settings -> Privacy & Security -> Open Anyway.
+\*Toast isn't signed with an Apple certificate yet, so macOS won't open it normally the first time. After trying to open it, go to System Settings -> Privacy & Security and click Open Anyway.
 
-Any other files that may be in the list (`.sig`, `.tar.gz`, `latest.json`) can be ignored.
+You can ignore any other files in the list (`.sig`, `.tar.gz`, `latest.json`).
 
-Toast checks for updates when it starts. When a new version is out, it asks if you want to update, installs it, and restarts itself. Nothing to download manually after the first install.
+Toast checks for updates when it starts. If there's a new version, it asks whether you want to update, then installs it and restarts. You only need to download it yourself the first time.
 
 ## Running from Source
 
-Want to clone the repo and contribute? Toast is a [Tauri 2](https://v2.tauri.app/) app, so you'll need [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/) installed (see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform).
+If you'd like to clone the repo and contribute, Toast is a [Tauri 2](https://v2.tauri.app/) app, so you'll need [Node.js](https://nodejs.org/) and [Rust](https://rustup.rs/) installed. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
 
 ```bash
 git clone https://github.com/nickt573/Toast.git
@@ -69,6 +66,8 @@ npm run app
 npm run tauri build
 ```
 
-`npm run app` uses a separate dev identifier, so your development database and media are safe from any installed copy of Toast.
+`npm run app` uses a separate dev identifier, so development won't touch the database or media of an installed copy of Toast.
 
-The code for Toast was planned and created by entirely me, with help from Claude Code for frontend design and backend cleanup. A special thanks to Bryana for designing the Toast icon!
+The code for Toast was planned and created entirely by me, with help from Claude Code for frontend design and backend cleanup. A special thanks to Bryana for designing the Toast icon!
+
+Toast is dedicated to my aunt Michele, who passed away during its development. She always motivated me to be curious and learn different languages of the world. Toast would not exist today without her support.
