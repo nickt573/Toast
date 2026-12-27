@@ -199,6 +199,8 @@ pub fn run() {
             commands::cards::create_card,
             commands::cards::save_media_bytes,
             commands::cards::add_card_media,
+            #[cfg(mobile)]
+            commands::cards::save_media_b64,
             commands::cards::get_cards,
             commands::cards::update_card,
             commands::cards::delete_card,
@@ -217,6 +219,8 @@ pub fn run() {
             commands::cards::reset_card,
             commands::cards::get_card_last_seen_dates,
             commands::cards::get_card_review_stats,
+            #[cfg(mobile)]
+            app_utils::keep_awake::keep_awake,
             commands::pages::create_page,
             commands::pages::get_pages,
             commands::pages::update_page,

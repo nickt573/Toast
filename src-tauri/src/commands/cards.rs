@@ -243,3 +243,11 @@ pub fn get_card_review_stats(
     let conn = state.db();
     read::get_card_review_stats(deck_id, &conn).map_err(|e| e.to_string())
 }
+
+#[cfg(mobile)]
+#[tauri::command]
+pub fn save_media_b64(data: String, kind: String, state: tauri::State<AppState>) -> Result<String, String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    store_media(&bytes, &kind, &state.app_dir)
+}
