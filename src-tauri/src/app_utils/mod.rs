@@ -2,6 +2,7 @@ pub mod delete_img;
 pub mod duplicate_media;
 pub mod card_media;
 pub mod import_anki;
+pub mod import_text;
 #[cfg(mobile)]
 pub mod keep_awake;
 pub mod manage_audio;

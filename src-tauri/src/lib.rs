@@ -280,6 +280,8 @@ pub fn run() {
             commands::similar::get_similar_cards,
             commands::import::peek_anki_fields,
             commands::import::import_anki_deck,
+            commands::import::peek_text_fields,
+            commands::import::import_text_deck,
             commands::import::cleanup_orphaned_media,
             commands::togo::get_togo_config,
             commands::togo::set_close_behavior,
