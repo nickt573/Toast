@@ -15,6 +15,7 @@ import { IS_MOBILE } from "../platform";
 import Glyph from "../mobile/Glyph";
 import Caret from "../Caret";
 import DueLine from "../DueLine";
+import { SkipPopup, SkipNote, dueCaption, unskipDeck } from "../SkipDeck";
 import CardFoot from "../mobile/CardFoot";
 import { cutText } from "../mobile/cutText";
 import { useMobileBack } from "../mobile/backStack";
@@ -100,6 +101,16 @@ function SrsGroupRow({ group, scheduler, planId, category, onClamp, onClampMax, 
         setEditing(false);
     }
 
+    const [skipping, setSkipping] = useState(false);
+    const toggleSkip = () => once(async () => {
+        if (!scheduler.skip_from) { setSkipping(true); return; }
+        try {
+            await unskipDeck(group.id);
+            setToast("Deck unskipped.");
+            await loadData();
+        } catch (e) { logError("catch", e); setToast("Couldn't unskip that deck.", "error"); }
+    });
+
     // What saving would cut from today's queue, set while the question is up
     const [cut, setCut] = useState(null);
 
@@ -178,11 +189,17 @@ function SrsGroupRow({ group, scheduler, planId, category, onClamp, onClampMax, 
                         { label: "Fill Queue", hint: "Sets the due queue to the full max and drops overdue cards past it", onClick: onClampMax },
                         { label: "Advance", hint: "Moves every unpaused card one day forward, then fills the queue", confirm: ADVANCE_ASK, onClick: onAdvance },
                         { label: "Clear Cram", hint: "Takes every card out of cram", confirm: CRAM_ASK, onClick: onClearCram },
+                        scheduler.skip_from
+                            ? { label: "Unskip", hint: "Brings the deck back exactly as it is now", onClick: toggleSkip }
+                            : { label: "Skip", hint: "Keeps the deck as is for a certain amount of time", onClick: toggleSkip },
                         { label: "Edit", onClick: startEdit },
                         { label: "Unlink", danger: true, confirm: UNLINK_ASK, onClick: onRemove },
                     ]} />
                 )}
+                <SkipNote scheduler={scheduler} />
             </div>
+            {skipping && <SkipPopup group={group} studied={studied[0] + studied[1] > 0} setToast={setToast}
+                onSkipped={loadData} onClose={() => setSkipping(false)} />}
             {!IS_MOBILE && !editing && (
                 <div className="plan-srs-actions">
                     {/* The queue tools, picked and run straight from the Queue menu, mauve only here via plan-srs-apply */}
@@ -191,6 +208,7 @@ function SrsGroupRow({ group, scheduler, planId, category, onClamp, onClampMax, 
                         { key: "fill", label: "Fill", onPick: onClampMax },
                         { key: "advance", label: "Advance", confirm: ADVANCE_ASK, onPick: onAdvance },
                         { key: "clear_cram", label: "Clear Cram", confirm: CRAM_ASK, onPick: onClearCram },
+                        { key: "skip", label: scheduler.skip_from ? "Unskip" : "Skip", onPick: toggleSkip },
                     ]} />
                     <button onClick={startEdit}>Edit</button>
                     <ConfirmDelete label="Unlink" name={group.name} ask={UNLINK_ASK} onConfirm={onRemove} />
@@ -200,6 +218,7 @@ function SrsGroupRow({ group, scheduler, planId, category, onClamp, onClampMax, 
                             <div style={{ marginTop: 4 }}><b>Fill:</b> sets the due queue to the full max, ignoring cards already studied today. Overdue cards past the max leave the queue.</div>
                             <div style={{ marginTop: 4 }}><b>Advance:</b> moves every unpaused card one day closer to being due, then fills up to the max.</div>
                             <div style={{ marginTop: 4 }}><b>Clear Cram:</b> takes every card in this deck out of cram.</div>
+                            <div style={{ marginTop: 4 }}><b>Skip:</b> keeps the deck as is for a certain amount of time.</div>
                         </>} />
                     </span>
                 </div>
@@ -208,7 +227,7 @@ function SrsGroupRow({ group, scheduler, planId, category, onClamp, onClampMax, 
             {(IS_MOBILE || !editing) && (
                 <div className="plan-srs-queue-line">
                 <div className="plan-srs-counts">
-                    {!IS_MOBILE && <div className="todo-section-label t-due-caption">Due Today</div>}
+                    {!IS_MOBILE && <div className="todo-section-label t-due-caption">{dueCaption(scheduler)}</div>}
                     <DueLine due={dueCount} maxes={[scheduler.max_new, scheduler.max_review, null]}
                         studied={IS_MOBILE ? undefined : studied} />
                 </div>

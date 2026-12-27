@@ -44,6 +44,8 @@
   box-shadow: 0 -6px 24px rgba(74, 58, 61, 0.22);
 }
 .t-mobile .hp-popup-title { font-size: 18px; }
+.t-mobile .skip-line { font-size: 15px; min-height: 30px; }
+.t-mobile .skip-line input[type="number"] { width: 76px; }
 .t-mobile .hp-popup-head:not(:has(button)) { padding-bottom: 2px; }
 .t-mobile .hp-popup-actions {
   position: sticky;

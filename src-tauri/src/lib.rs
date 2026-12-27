@@ -239,6 +239,8 @@ pub fn run() {
             commands::srs::pause_all,
             commands::srs::unpause_all,
             commands::srs::is_all_paused,
+            commands::srs::skip_deck,
+            commands::srs::unskip_deck,
             commands::srs::clamp_group,
             commands::srs::max_clamp_group,
             commands::srs::advance_group,

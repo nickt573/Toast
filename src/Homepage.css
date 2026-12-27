@@ -709,6 +709,14 @@ html:not(.t-mobile) .hp-todo-row:has(> .hp-corner) > .todo-section { grid-column
 .ask-text { font-size: 14px; line-height: 1.45; color: var(--t-text-2); }
 .ask-text b { font-weight: 600; color: var(--t-text); }
 .ask-text .t-count { white-space: nowrap; }
+/* The days a skipped deck sits out */
+.skip-line { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t-text); }
+.skip-line input[type="number"] { width: 70px; }
+.skip-line input[type="checkbox"] { margin: 0; }
+.skip-line.off { color: var(--t-text-3); }
+.skip-until { color: var(--t-text-3); }
+.skip-popup button.primary.skip-yes { background: var(--t-blue); border-color: var(--t-blue); }
+.skip-popup button.primary.skip-yes:hover { background: var(--t-blue); border-color: var(--t-blue); filter: brightness(0.92); }
 
 .hp-resources-list {
   display: flex;

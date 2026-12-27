@@ -64,6 +64,18 @@ pub fn unpause_all(group_id: i64, state: tauri::State<AppState>) -> Result<(), S
 }
 
 #[tauri::command]
+pub fn skip_deck(group_id: i64, days: Option<i64>, state: tauri::State<AppState>) -> Result<(), String> {
+    let conn = state.db();
+    scheduling::skip_deck(group_id, days, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn unskip_deck(group_id: i64, state: tauri::State<AppState>) -> Result<(), String> {
+    let conn = state.db();
+    scheduling::unskip_deck(group_id, &conn).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn is_all_paused(group_id: i64, state: tauri::State<AppState>) -> Result<bool, String> {
     let conn = state.db();
     scheduling::is_all_paused(group_id, &conn).map_err(|e| e.to_string())

@@ -127,6 +127,8 @@
 /* A greyed deck keeps its Unskip at full strength */
 .t-mobile .hp-deck-row--idle .hp-deck-name-wrap { opacity: 1; }
 .t-mobile .hp-deck-row--idle .hp-deck-name-wrap > :not(.hp-deck-skip) { opacity: 0.5; }
+/* A skip's return day, on its own line under the name */
+.t-mobile .m-skip-note { clear: none; margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--t-text-3); }
 .t-mobile :is(.hp-deck-name, .plan-srs-name, .landing-card-name, .hp-plan-name, .st-todo-text, .st-deck-name) { text-wrap: pretty; }
 
 /* A check or star leads the first line of a name, which then wraps under it. */

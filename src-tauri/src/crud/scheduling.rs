@@ -442,6 +442,37 @@ pub fn is_skipped(group_id: i64, conn: &Connection) -> bool {
     crate::crud::read::get_scheduler(group_id, conn).is_ok_and(|s| s.is_skipped)
 }
 
+/// The longest skip with an end date
+const MAX_SKIP_DAYS: i64 = 365;
+
+/// Holds a deck back from the day ticks for a number of days, or until it is unskipped. A deck
+/// studied today starts its skip tomorrow, since a half studied queue would refill when it wakes
+pub fn skip_deck(group_id: i64, days: Option<i64>, conn: &Connection) -> Result<()> {
+    if !in_plan(group_id, conn) {
+        return Err(rusqlite::Error::InvalidParameterName("only a deck in a plan can be skipped".into()));
+    }
+    if days.is_some_and(|d| !(1..=MAX_SKIP_DAYS).contains(&d)) {
+        return Err(rusqlite::Error::InvalidParameterName("a skip lasts 1 to 365 days".into()));
+    }
+    let today = get_date(conn)?;
+    let studied = today_stat_line(group_id, &today, conn)?.is_some();
+    let today = chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d")
+        .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+    let from = today + chrono::Duration::days(studied as i64);
+    let until = days.map(|d| (from + chrono::Duration::days(d)).to_string());
+    conn.execute(
+        "UPDATE scheduler SET skip_from = ?1, skip_until = ?2 WHERE group_id = ?3",
+        rusqlite::params![from.to_string(), until, group_id],
+    )?;
+    Ok(())
+}
+
+/// Ends a skip or cancels a scheduled one, the queue stays as it is
+pub fn unskip_deck(group_id: i64, conn: &Connection) -> Result<()> {
+    conn.execute("UPDATE scheduler SET skip_from = NULL, skip_until = NULL WHERE group_id = ?1", [group_id])?;
+    Ok(())
+}
+
 pub fn on_item_added(group_id: i64, conn: &Connection) -> Result<()> {
     if !in_plan(group_id, conn) {
         return Ok(());
@@ -1843,6 +1874,137 @@ mod decouple_tests {
         add_card(&conn, 1, d.id, 3, 5, false);
         add_group_to_plan(d.id, 1, NewScheduler { group_id: d.id, max_new: 0, max_review: 1, can_overflow: false }, &mut conn).unwrap();
         assert!(reset_card(1, &conn).unwrap().is_due, "an open review slot takes the reset card today");
+    }
+
+    /// The app date and how many days it moves, driven without the system clock
+    fn on_day(day: &str, conn: &Connection) {
+        conn.execute("INSERT INTO app_date (id, date) VALUES (0, ?1) ON CONFLICT(id) DO UPDATE SET date = ?1", [day]).unwrap();
+    }
+    fn roll_to(day: &str, conn: &Connection) {
+        roll_date(conn, chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap()).unwrap();
+    }
+
+    /// Two due cards and one that is ten days off, so its sequence counts the ticks taken
+    fn skippable(conn: &mut Connection) -> i64 {
+        on_day("2026-06-01", conn);
+        let d = create_deck("d".into(), conn).unwrap();
+        add_card(conn, 1, d.id, 1, 0, false);
+        add_card(conn, 2, d.id, 1, 0, false);
+        add_card(conn, 9, d.id, 1, 10, false);
+        add_group_to_plan(d.id, 1, reviews(2, false, d.id), conn).unwrap();
+        assert_eq!(due_ids(conn, d.id), vec![1, 2]);
+        d.id
+    }
+
+    fn skip_state(id: i64, conn: &Connection) -> (bool, Option<String>, Option<String>) {
+        let s = crate::crud::read::get_scheduler(id, conn).unwrap();
+        (s.is_skipped, s.skip_from, s.skip_until)
+    }
+
+    #[test]
+    fn a_one_day_skip_blocks_one_tick_and_wakes_as_it_was() {
+        let mut conn = setup();
+        let d = skippable(&mut conn);
+        skip_deck(d, Some(1), &conn).unwrap();
+        assert_eq!(skip_state(d, &conn), (true, Some("2026-06-01".into()), Some("2026-06-02".into())));
+        roll_to("2026-06-02", &conn);
+        assert_eq!((seq(&conn, 9), due_ids(&conn, d)), (10, vec![1, 2]));
+        assert_eq!(skip_state(d, &conn), (false, None, None), "a finished skip is cleared");
+        roll_to("2026-06-03", &conn);
+        assert_eq!(seq(&conn, 9), 9, "the day after it ticks as usual");
+    }
+
+    #[test]
+    fn coming_back_late_ticks_only_the_days_past_the_skip() {
+        for (days, back, left) in [(Some(1), "2026-06-04", 8), (Some(2), "2026-06-04", 9), (Some(3), "2026-06-04", 10), (Some(5), "2026-06-04", 10), (None, "2026-07-01", 10)] {
+            let mut conn = setup();
+            let d = skippable(&mut conn);
+            skip_deck(d, days, &conn).unwrap();
+            roll_to(back, &conn);
+            assert_eq!(seq(&conn, 9), left, "skip {days:?}, back on {back}");
+            assert_eq!(is_skipped(d, &conn), matches!(days, Some(5) | None));
+        }
+    }
+
+    #[test]
+    fn a_skip_counts_every_day_when_the_app_opens_daily() {
+        let mut conn = setup();
+        let d = skippable(&mut conn);
+        skip_deck(d, Some(2), &conn).unwrap();
+        roll_to("2026-06-02", &conn);
+        assert!(is_skipped(d, &conn));
+        roll_to("2026-06-03", &conn);
+        assert!(!is_skipped(d, &conn));
+        assert_eq!(seq(&conn, 9), 10);
+        roll_to("2026-06-04", &conn);
+        assert_eq!(seq(&conn, 9), 9);
+    }
+
+    #[test]
+    fn a_studied_deck_skips_from_tomorrow_the_same_as_skipping_tomorrow() {
+        let run = |schedule_today: bool| {
+            let mut conn = setup();
+            let d = skippable(&mut conn);
+            grade_item(1, 5, &mut conn).unwrap();
+            if schedule_today {
+                skip_deck(d, Some(2), &conn).unwrap();
+                assert_eq!(skip_state(d, &conn), (false, Some("2026-06-02".into()), Some("2026-06-04".into())));
+                assert!(due_ids(&conn, d).contains(&2), "today's cards stay studyable");
+            }
+            roll_to("2026-06-02", &conn);
+            if !schedule_today {
+                skip_deck(d, Some(2), &conn).unwrap();
+            }
+            assert!(is_skipped(d, &conn));
+            assert_eq!(seq(&conn, 9), 9, "tomorrow's tick happens before the skip");
+            let held = due_ids(&conn, d);
+            fill_group(d, &conn).unwrap();
+            assert_eq!(due_ids(&conn, d), held, "a refill during the skip never jumps the count");
+            roll_to("2026-06-05", &conn);
+            (seq(&conn, 9), due_ids(&conn, d))
+        };
+        assert_eq!(run(true), run(false));
+    }
+
+    #[test]
+    fn everything_but_the_tick_still_works_on_a_skipped_deck() {
+        let mut conn = setup();
+        let d = skippable(&mut conn);
+        skip_deck(d, None, &conn).unwrap();
+        crate::crud::update::set_card_paused(1, true, &conn).unwrap();
+        add_card(&conn, 3, d, 1, 0, false);
+        on_item_added(d, &conn).unwrap();
+        assert_eq!(due_ids(&conn, d), vec![2, 3], "a new card fills the open slot");
+        mark_for_review(9, &conn).unwrap();
+        assert_eq!(due_ids(&conn, d), vec![2, 3, 9], "making a card due works past the max");
+        roll_to("2026-06-10", &conn);
+        assert_eq!(due_ids(&conn, d), vec![2, 3, 9]);
+        assert!(is_skipped(d, &conn), "a skip with no end stays until it is unskipped");
+        unskip_deck(d, &conn).unwrap();
+        assert_eq!((is_skipped(d, &conn), due_ids(&conn, d)), (false, vec![2, 3, 9]), "it comes back as it was");
+    }
+
+    #[test]
+    fn skips_end_with_the_link_and_refuse_bad_lengths() {
+        let mut conn = setup();
+        let d = skippable(&mut conn);
+        for bad in [0, -1, 366] {
+            assert!(skip_deck(d, Some(bad), &conn).is_err());
+        }
+        skip_deck(d, Some(365), &conn).unwrap();
+        remove_group_from_plan(d, &mut conn).unwrap();
+        assert_eq!(skip_state(d, &conn), (false, None, None), "unlinking clears the skip");
+        assert!(skip_deck(d, Some(1), &conn).is_err(), "only a linked deck can be skipped");
+    }
+
+    #[test]
+    fn saving_deck_settings_keeps_the_skip() {
+        let mut conn = setup();
+        let d = skippable(&mut conn);
+        skip_deck(d, Some(3), &conn).unwrap();
+        let before = skip_state(d, &conn);
+        update_scheduler(Scheduler { group_id: d, max_new: 1, max_review: 1, can_overflow: true, is_skipped: false, skip_from: None, skip_until: None }, &conn).unwrap();
+        assert_eq!(skip_state(d, &conn), before);
     }
 
     #[test]

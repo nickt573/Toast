@@ -13,6 +13,7 @@ import { computeCategory, maskToCategories, usePlanCategories, CategoryPicker, C
 import { IS_MOBILE } from "./platform";
 import Glyph from "./mobile/Glyph";
 import DueLine, { StudiedLine } from "./DueLine";
+import { SkipPopup, SkipNote, dueCaption, unskipDeck } from "./SkipDeck";
 import AttachDrop from "./mobile/AttachDrop";
 import CardFoot from "./mobile/CardFoot";
 import { unitFact } from "./mobile/unitFact";
@@ -1283,6 +1284,7 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, onNavi
     const [completingTodoLinks, setCompletingTodoLinks] = useState({ groups: [], resources: [] });
     const [todoLinks, setTodoLinks] = useState({});
     const [dueCounts, setDueCounts] = useState({});
+    const [skippingDeck, setSkippingDeck] = useState(null);
     const [showFreeTodo, setShowFreeTodo] = useState(false);
     const [planResources, setPlanResources] = useState([]);
     const [allGroups, setAllGroups] = useState([]);
@@ -1377,6 +1379,14 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, onNavi
             setTodoLinks(links);
         } catch (e) { logError("catch", e); setToast("Couldn't load that plan.", "error"); }
     }
+
+    const handleDeckSkip = (group, scheduler) => once(async () => {
+        if (!scheduler.skip_from) { setSkippingDeck(group); return; }
+        try {
+            await unskipDeck(group.id);
+            await loadData();
+        } catch (e) { logError("catch", e); setToast("Couldn't unskip that deck.", "error"); }
+    });
 
     const handleTodoSkip = (todo) => once(async () => {
         try {
@@ -1561,6 +1571,11 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, onNavi
         // The studied count takes Skip's place, since a half studied queue would refill when the deck wakes
         const studied = !!row || doneMins.decks[group.id] > 0;
         const category = deckCats[deckKey(group.id)] ?? 0;
+        const skipButton = !studied && (
+            <button className="hp-todo-skip hp-deck-skip" onClick={(e) => { e.stopPropagation(); handleDeckSkip(group, scheduler); }}>
+                {scheduler.skip_from ? "Unskip" : "Skip"}
+            </button>
+        );
         return (
             <div
                 key={group.id}
@@ -1568,6 +1583,7 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, onNavi
                 className={`hp-deck-row${loaded && finished ? " hp-deck-row--empty" : ""}${skipped || (loaded && !hasDue && !doneToday) ? " hp-deck-row--idle" : ""}`}
             >
                 <div className="hp-deck-name-wrap">
+                    {IS_MOBILE && skipButton}
                     {!hasDue && doneToday && <span className="hp-deck-check" />}
                     <LinkedName name={group.name} className="hp-deck-name">
                         <span className="t-open-arrow" title={`Open ${group.name}`}
@@ -1575,9 +1591,11 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, onNavi
                             <Glyph c="↗" />
                         </span>
                     </LinkedName>
+                    <SkipNote scheduler={scheduler} />
                 </div>
+                {!IS_MOBILE && skipButton}
                 <ItemCategories mask={category} planId={plan.id} deck />
-                <DeckCounts newDue={newDue} reviewDue={reviewDue} cramDue={cramDue} />
+                <DeckCounts newDue={newDue} reviewDue={reviewDue} cramDue={cramDue} caption={dueCaption(scheduler)} />
                 {studied && (IS_MOBILE ? <DeckFoot mins={doneMins.decks[group.id]} row={row} /> : <DeckStudied mins={doneMins.decks[group.id]} row={row} />)}
             </div>
         );
@@ -1626,6 +1644,8 @@ function PlanStudyPage({ plan, onBack, onStartSession, onNavigateToGroup, onNavi
             <div className="hp-root">
             <div className="hp-plan-page">
                 <PlanToastReport streakInfo={streakInfo} todayMins={todayMins} />
+                {skippingDeck && <SkipPopup group={skippingDeck} studied={studiedDeckIds.has(skippingDeck.id)} setToast={setToast}
+                    onSkipped={loadData} onClose={() => setSkippingDeck(null)} />}
                 <div className="hp-panel-group">
                 {/* Todos */}
                 <div className="hp-section-panel">
