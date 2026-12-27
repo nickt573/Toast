@@ -114,3 +114,9 @@ html:not(.t-mobile) .todo-filters:has(> .plan-cat-filter) > :not(.todo-search-in
 .plan-section-add--resources { --add-bg: var(--t-clay); }
 .plan-section-add--srs       { --add-bg: var(--t-blue); }
 
+.plan-merge-panel { --hdr-band: color-mix(in srgb, var(--t-plan-bdr) 40%, #fff); padding: 10px var(--t-page-pad); background: var(--hdr-band); display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; position: relative; z-index: 1; box-shadow: var(--t-shadow-hdr); }
+.plan-merge-row { display: flex; gap: 8px; align-items: center; }
+.plan-merge-row .unit-picker { flex: 1; min-width: 0; }
+.plan-merge-row .unit-picker-control, .plan-merge-row .unit-picker-select { width: 100%; min-width: 0; }
+.plan-merge-row .unit-picker-select { justify-content: space-between; }
+.plan-merge-row .unit-picker-select-label { max-width: none; min-width: 0; text-align: left; }

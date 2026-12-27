@@ -603,6 +603,177 @@ pub fn merge_notebooks(
     })
 }
 
+/// Fold one plan into another, moving its decks, todos, resources and stats, then delete it
+/// An exact copy of a plan's todos, resources, categories and units, linked to the same decks
+/// and notebooks, while the decks themselves stay with the original plan and no history comes.
+/// The copy always starts enabled
+pub fn copy_plan(plan_id: i64, new_name: &str, conn: &mut Connection) -> Result<Plan> {
+    use chrono::Datelike;
+    let tx = conn.transaction()?;
+    let copied = tx.execute(
+        "INSERT INTO plan (name) SELECT ?1 FROM plan WHERE id = ?2",
+        rusqlite::params![new_name, plan_id],
+    )?;
+    if copied == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    let new_id = tx.last_insert_rowid();
+    let today_bit = 1i64
+        << chrono::NaiveDate::parse_from_str(&get_date(&tx)?, "%Y-%m-%d")
+            .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?
+            .weekday()
+            .num_days_from_sunday();
+    tx.execute(
+        "INSERT INTO plan_category (plan_id, bit, name, color)
+         SELECT ?1, bit, name, color FROM plan_category WHERE plan_id = ?2",
+        rusqlite::params![new_id, plan_id],
+    )?;
+
+    let groups: Vec<i64> = tx
+        .prepare("SELECT DISTINCT group_id FROM unit_variant WHERE plan_id = ?1")?
+        .query_map([plan_id], |r| r.get(0))?
+        .collect::<Result<_>>()?;
+    let mut variants: HashMap<i64, i64> = HashMap::new();
+    for g in groups {
+        variants.extend(crate::crud::update::copy_unit_group(g, new_id, &tx)?);
+    }
+
+    let resources: Vec<i64> = tx
+        .prepare("SELECT id FROM resource WHERE plan_id = ?1 ORDER BY id")?
+        .query_map([plan_id], |r| r.get(0))?
+        .collect::<Result<_>>()?;
+    let mut res_map: HashMap<i64, i64> = HashMap::new();
+    for id in resources {
+        tx.execute(
+            r#"INSERT INTO resource (plan_id, name, "type", url, notes)
+               SELECT ?1, name, "type", url, notes FROM resource WHERE id = ?2"#,
+            rusqlite::params![new_id, id],
+        )?;
+        res_map.insert(id, tx.last_insert_rowid());
+    }
+
+    let todos: Vec<(i64, Option<i64>)> = tx
+        .prepare("SELECT id, variant_id FROM todo WHERE plan_id = ?1 ORDER BY id")?
+        .query_map([plan_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_>>()?;
+    for (id, variant) in todos {
+        let variant = variant.and_then(|v| variants.get(&v).copied());
+        tx.execute(
+            // A copy starts its day fresh, nothing done or skipped yet
+            "INSERT INTO todo (plan_id, text, frequency, category, is_done, is_disabled, is_skipped, position, variant_id)
+             SELECT ?1, text, frequency, category, FALSE, (frequency & ?4) = 0, FALSE, position, ?2 FROM todo WHERE id = ?3",
+            rusqlite::params![new_id, variant, id, today_bit],
+        )?;
+        let new_todo = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO todo_group (todo_id, group_id) SELECT ?1, group_id FROM todo_group WHERE todo_id = ?2",
+            rusqlite::params![new_todo, id],
+        )?;
+        let linked: Vec<i64> = tx
+            .prepare("SELECT resource_id FROM todo_resource WHERE todo_id = ?1")?
+            .query_map([id], |r| r.get(0))?
+            .collect::<Result<_>>()?;
+        for r in linked.into_iter().filter_map(|r| res_map.get(&r)) {
+            tx.execute(
+                "INSERT INTO todo_resource (todo_id, resource_id) VALUES (?1, ?2)",
+                rusqlite::params![new_todo, r],
+            )?;
+        }
+    }
+
+    tx.commit()?;
+    Ok(Plan { id: new_id, name: new_name.to_string(), is_disabled: false })
+}
+
+pub fn merge_plans(from_id: i64, into_id: i64, new_name: &str, conn: &mut Connection) -> Result<()> {
+    if from_id == into_id {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "Cannot merge a plan with itself".to_string(),
+        ));
+    }
+    let new_name = new_name.trim();
+    if new_name.is_empty() {
+        return Err(rusqlite::Error::InvalidParameterName(
+            "Please enter a name for the merged plan.".to_string(),
+        ));
+    }
+    let tx = conn.transaction()?;
+
+    let into_name: String = tx.query_row("SELECT name FROM plan WHERE id = ?1", [into_id], |r| r.get(0))?;
+    tx.query_row("SELECT 1 FROM plan WHERE id = ?1", [from_id], |_| Ok(()))?;
+    // The combined plan always starts enabled
+    tx.execute("UPDATE plan SET is_disabled = FALSE WHERE id = ?1", [into_id])?;
+
+    crate::crud::categories::merge_plan_categories(from_id, into_id, &tx)?;
+    crate::crud::update::merge_plan_units(from_id, into_id, &tx)?;
+
+    tx.execute(
+        r#"UPDATE "group" SET plan_id = ?1 WHERE plan_id = ?2"#,
+        rusqlite::params![into_id, from_id],
+    )?;
+    tx.execute(
+        "UPDATE resource SET plan_id = ?1 WHERE plan_id = ?2",
+        rusqlite::params![into_id, from_id],
+    )?;
+
+    // The second plan's todos number on after the first plan's last one
+    let offset: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(position), 0) FROM todo WHERE plan_id = ?1",
+        [from_id],
+        |r| r.get(0),
+    )?;
+    tx.execute(
+        "UPDATE todo SET position = position + ?2 WHERE plan_id = ?1",
+        rusqlite::params![into_id, offset],
+    )?;
+    tx.execute(
+        "UPDATE todo_stats SET todo_position = todo_position + ?2 WHERE plan_id = ?1",
+        rusqlite::params![into_id, offset],
+    )?;
+    tx.execute("UPDATE todo SET plan_id = ?1 WHERE plan_id = ?2", rusqlite::params![into_id, from_id])?;
+    tx.execute(
+        "UPDATE todo_stats SET plan_id = ?1, plan_name = ?2 WHERE plan_id = ?3",
+        rusqlite::params![into_id, into_name, from_id],
+    )?;
+
+    // A deck studied under both plans on one day folds into the target's row first
+    let same_day = "g.plan_id = ?2 AND g.origin_group_id = group_stats.origin_group_id AND g.date = group_stats.date";
+    tx.execute(
+        &format!(
+            "UPDATE group_stats SET
+                 num_promote = num_promote + (SELECT SUM(g.num_promote) FROM group_stats g WHERE {same_day}),
+                 num_demote = num_demote + (SELECT SUM(g.num_demote) FROM group_stats g WHERE {same_day}),
+                 num_new = num_new + (SELECT SUM(g.num_new) FROM group_stats g WHERE {same_day}),
+                 time_spent_minutes = time_spent_minutes + (SELECT SUM(g.time_spent_minutes) FROM group_stats g WHERE {same_day})
+             WHERE plan_id = ?1 AND origin_group_id IS NOT NULL
+               AND EXISTS (SELECT 1 FROM group_stats g WHERE {same_day})"
+        ),
+        rusqlite::params![into_id, from_id],
+    )?;
+    tx.execute(
+        "DELETE FROM group_stats
+         WHERE plan_id = ?2 AND origin_group_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM group_stats t WHERE t.plan_id = ?1
+                       AND t.origin_group_id = group_stats.origin_group_id AND t.date = group_stats.date)",
+        rusqlite::params![into_id, from_id],
+    )?;
+    tx.execute(
+        "UPDATE group_stats SET plan_id = ?1, plan_name = ?2 WHERE plan_id = ?3",
+        rusqlite::params![into_id, into_name, from_id],
+    )?;
+    tx.execute(
+        "UPDATE group_stats SET retention_rate = CASE WHEN num_promote + num_demote > 0
+             THEN CAST(num_promote AS REAL) / (num_promote + num_demote) ELSE 0.0 END
+         WHERE plan_id = ?1",
+        [into_id],
+    )?;
+
+    tx.execute("DELETE FROM plan WHERE id = ?1", [from_id])?;
+    // The merged plan takes the new name, its logged history included
+    crate::crud::update::update_plan(into_id, new_name.to_string(), &tx)?;
+    tx.commit()
+}
+
 // Copy a notebook and its pages into a new unassigned notebook, images and audio copied
 // under fresh names so the two never share files, and created dates kept so ordering holds
 pub fn duplicate_notebook(
@@ -1157,6 +1328,89 @@ mod stat_row_tests {
         assert_eq!(new_in(&conn, 1, 2), 3);
     }
 
+    fn todo(conn: &Connection, plan: i64, text: &str, pos: i64) {
+        conn.execute(
+            "INSERT INTO todo (plan_id, text, position) VALUES (?1, ?2, ?3)",
+            rusqlite::params![plan, text, pos],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn merge_plans_moves_everything_and_deletes_the_source() {
+        let mut conn = setup();
+        add(&mut conn, 1, 1);
+        study(&conn, 1, 5);
+        todo(&conn, 1, "a", 1);
+        todo(&conn, 2, "x", 1);
+        todo(&conn, 2, "y", 2);
+        conn.execute("INSERT INTO resource (plan_id, name) VALUES (1, 'r')", []).unwrap();
+
+        merge_plans(1, 2, "p two", &mut conn).unwrap();
+        let plan_of = |sql: &str| -> i64 { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(plan_of(r#"SELECT plan_id FROM "group" WHERE id = 1"#), 2);
+        assert_eq!(plan_of("SELECT plan_id FROM resource"), 2);
+        assert_eq!(plan_of("SELECT position FROM todo WHERE text = 'a'"), 1, "the first plan's todos lead");
+        assert_eq!(plan_of("SELECT position FROM todo WHERE text = 'y'"), 3, "the second plan's follow");
+        assert_eq!(plan_of("SELECT COUNT(*) FROM plan WHERE id = 1"), 0);
+        assert_eq!(new_in(&conn, 1, 2), 5);
+        let name: String = conn.query_row("SELECT plan_name FROM group_stats", [], |r| r.get(0)).unwrap();
+        assert_eq!(name, "p two");
+    }
+
+    #[test]
+    fn merge_plans_renames_the_merged_plan_and_its_history() {
+        let mut conn = setup();
+        add(&mut conn, 1, 1);
+        study(&conn, 1, 5);
+        let plans = |c: &Connection| -> i64 { c.query_row("SELECT COUNT(*) FROM plan", [], |r| r.get(0)).unwrap() };
+        let before = plans(&conn);
+        assert!(merge_plans(1, 2, "  ", &mut conn).is_err());
+        assert_eq!(plans(&conn), before, "a blank name changes nothing");
+
+        merge_plans(1, 2, " Merged ", &mut conn).unwrap();
+        let plan: String = conn.query_row("SELECT name FROM plan WHERE id = 2", [], |r| r.get(0)).unwrap();
+        let stat: String = conn.query_row("SELECT plan_name FROM group_stats", [], |r| r.get(0)).unwrap();
+        assert_eq!((plan.as_str(), stat.as_str()), ("Merged", "Merged"));
+    }
+
+    #[test]
+    fn merge_plans_sums_a_deck_studied_under_both() {
+        let mut conn = setup();
+        add(&mut conn, 1, 1);
+        study(&conn, 1, 5);
+        remove_group_from_plan(1, &mut conn).unwrap();
+        add(&mut conn, 1, 2);
+        study(&conn, 1, 3);
+        conn.execute_batch(
+            "UPDATE group_stats SET num_promote = 3, num_demote = 1, time_spent_minutes = 4 WHERE plan_id = 1;
+             UPDATE group_stats SET num_promote = 1, num_demote = 3, time_spent_minutes = 6 WHERE plan_id = 2;",
+        )
+        .unwrap();
+
+        merge_plans(1, 2, "p two", &mut conn).unwrap();
+        assert_eq!(rows(&conn, 1), 1);
+        let (n, p, d, t, r): (i64, i64, i64, f64, f64) = conn
+            .query_row(
+                "SELECT num_new, num_promote, num_demote, time_spent_minutes, retention_rate FROM group_stats",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap();
+        assert_eq!((n, p, d, t, r), (8, 4, 4, 10.0, 0.5));
+    }
+
+    #[test]
+    fn merge_plans_always_ends_enabled() {
+        let mut conn = setup();
+        add(&mut conn, 1, 1);
+        conn.execute("UPDATE plan SET is_disabled = TRUE", []).unwrap();
+        merge_plans(1, 2, "p two", &mut conn).unwrap();
+        let disabled: bool = conn.query_row("SELECT is_disabled FROM plan WHERE id = 2", [], |r| r.get(0)).unwrap();
+        let plan: i64 = conn.query_row(r#"SELECT plan_id FROM "group" WHERE id = 1"#, [], |r| r.get(0)).unwrap();
+        assert_eq!((disabled, plan), (false, 2));
+    }
+
     #[test]
     fn duplicate_and_merge_keep_the_card_layout() {
         let mut conn = setup();
@@ -1188,6 +1442,21 @@ mod stat_row_tests {
         let both = merge_decks(first.id, 60, "abc".into(), true, &mut conn).unwrap();
         let fronts: Vec<String> = crate::crud::read::get_cards(both.id, &conn).unwrap().into_iter().map(|c| c.front).collect();
         assert_eq!(fronts, ["a0", "b0", "a1", "b1", "a2", "b2", "c0"]);
+    }
+
+    #[test]
+    fn merging_something_already_deleted_changes_nothing() {
+        let mut conn = setup();
+        conn.execute_batch(r#"INSERT INTO "group" (id, name, group_type) VALUES (70, 'n', 'notebook')"#).unwrap();
+        assert!(merge_decks(1, 99, "m".into(), true, &mut conn).is_err());
+        assert!(merge_decks(99, 1, "m".into(), true, &mut conn).is_err());
+        assert!(merge_notebooks(70, 99, "m".into(), &mut conn).is_err());
+        assert!(merge_plans(99, 1, "m", &mut conn).is_err());
+        assert!(merge_plans(1, 99, "m", &mut conn).is_err());
+        let names: Vec<String> = conn.prepare(r#"SELECT name FROM "group" ORDER BY id"#).unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(names, ["deck a", "deck b", "n"]);
+        let plan: String = conn.query_row("SELECT name FROM plan WHERE id = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(plan, "p one");
     }
 
     #[test]
@@ -1453,6 +1722,143 @@ mod stat_row_tests {
         assert_eq!((gid, page), (merged.id, 1));
     }
 
+}
+
+#[cfg(test)]
+mod plan_copy_tests {
+    use super::*;
+
+    fn setup() -> (tempfile::TempDir, Connection) {
+        let tmp = tempfile::tempdir().unwrap();
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn, tmp.path()).unwrap();
+        (tmp, conn)
+    }
+
+    fn unit_names(plan: i64, conn: &Connection) -> Vec<Vec<String>> {
+        crate::crud::read::get_units(plan, conn)
+            .unwrap()
+            .into_iter()
+            .map(|u| u.variants.into_iter().map(|v| v.name).collect())
+            .collect()
+    }
+
+    #[test]
+    fn copy_is_identical_but_takes_no_decks_or_history() {
+        let (_t, mut conn) = setup();
+        conn.execute_batch(
+            r#"INSERT INTO app_date (id, date) VALUES (0, '2026-01-05');
+               INSERT INTO plan (id, name) VALUES (1, 'P');
+               INSERT INTO plan_category (plan_id, bit, name, color) VALUES (1, 128, 'Kanji', '#111'), (1, 1, NULL, '#222');
+               INSERT INTO "group" (id, plan_id, name, group_type) VALUES (5, 1, 'deck', 'deck'), (6, NULL, 'nb', 'notebook');
+               INSERT INTO resource (id, plan_id, name, url) VALUES (9, 1, 'book', 'u');
+               INSERT INTO todo (id, plan_id, text, frequency, category, is_done, is_skipped, position) VALUES (3, 1, 't', 5, 129, TRUE, TRUE, 1);
+               INSERT INTO todo_resource VALUES (3, 9);
+               INSERT INTO todo_group VALUES (3, 5), (3, 6);
+               INSERT INTO todo_stats (plan_id, date, text, category) VALUES (1, '2026-01-01', 't', 'Reading');"#,
+        )
+        .unwrap();
+        let unit = crate::crud::update::create_unit(1, vec!["page".into(), "pages".into()], &conn).unwrap();
+        conn.execute("UPDATE todo SET variant_id = ?1 WHERE id = 3", [unit]).unwrap();
+
+        let copy = copy_plan(1, "P (copy)", &mut conn).unwrap();
+
+        let (text, freq, cat, done, pos, variant): (String, i64, i64, bool, i64, i64) = conn
+            .query_row(
+                "SELECT text, frequency, category, is_done, position, variant_id FROM todo WHERE plan_id = ?1",
+                [copy.id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            )
+            .unwrap();
+        assert_eq!((text.as_str(), freq, cat, done, pos), ("t", 5, 129, false, 1), "the copy starts undone");
+        let skipped: bool = conn.query_row("SELECT is_skipped FROM todo WHERE plan_id = ?1", [copy.id], |r| r.get(0)).unwrap();
+        assert!(!skipped, "the copy starts unskipped");
+        let disabled: bool = conn.query_row("SELECT is_disabled FROM todo WHERE plan_id = ?1", [copy.id], |r| r.get(0)).unwrap();
+        assert!(disabled, "a Monday app date is off frequency 5, Sunday and Tuesday");
+        assert!(copy_plan(999, "x", &mut conn).is_err(), "a missing plan copies nothing");
+        assert_ne!(variant, unit, "the todo points at the copy's own unit");
+        assert_eq!(unit_names(copy.id, &conn), vec![vec!["page".to_string(), "pages".to_string()]]);
+        let cats = crate::crud::categories::get_plan_categories(copy.id, &conn).unwrap();
+        assert!(cats.iter().any(|c| c.label == "Kanji" && c.color.as_deref() == Some("#111")));
+        let links: Vec<i64> = conn
+            .prepare("SELECT group_id FROM todo_group WHERE todo_id = (SELECT id FROM todo WHERE plan_id = ?1) ORDER BY group_id")
+            .unwrap()
+            .query_map([copy.id], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(links, vec![5, 6]);
+        let res: (String, i64) = conn
+            .query_row(
+                "SELECT r.name, r.plan_id FROM todo_resource tr JOIN resource r ON r.id = tr.resource_id
+                 WHERE tr.todo_id = (SELECT id FROM todo WHERE plan_id = ?1)",
+                [copy.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(res, ("book".to_string(), copy.id));
+        let decks: i64 = conn.query_row(r#"SELECT COUNT(*) FROM "group" WHERE plan_id = ?1"#, [copy.id], |r| r.get(0)).unwrap();
+        let stats: i64 = conn.query_row("SELECT COUNT(*) FROM todo_stats WHERE plan_id = ?1", [copy.id], |r| r.get(0)).unwrap();
+        assert_eq!((decks, stats), (0, 0));
+    }
+
+    #[test]
+    fn merging_combines_units_that_share_a_spelling() {
+        let (_t, mut conn) = setup();
+        conn.execute_batch("INSERT INTO plan (id, name) VALUES (1, 'from'), (2, 'into');").unwrap();
+        let from = crate::crud::update::create_unit(1, vec!["Lesson".into(), "lessons".into()], &conn).unwrap();
+        crate::crud::update::create_unit(1, vec!["post".into()], &conn).unwrap();
+        crate::crud::update::create_unit(2, vec!["lesson".into()], &conn).unwrap();
+        let alt: i64 = conn.query_row("SELECT id FROM unit_variant WHERE group_id = ?1 AND name = 'lessons'", [from], |r| r.get(0)).unwrap();
+        conn.execute(
+            "INSERT INTO todo_stats (plan_id, date, text, category, num_value, variant_id) VALUES (1, '2026-01-01', 't', 'x', 2, ?1), (1, '2026-01-01', 't', 'x', 3, ?2)",
+            [from, alt],
+        )
+        .unwrap();
+
+        merge_plans(1, 2, "p two", &mut conn).unwrap();
+
+        assert_eq!(
+            unit_names(2, &conn),
+            vec![vec!["Lesson".to_string(), "lessons".to_string()], vec!["post".to_string()]],
+            "the first plan's spelling wins"
+        );
+        let names: Vec<String> = conn
+            .prepare("SELECT v.name FROM todo_stats t JOIN unit_variant v ON v.id = t.variant_id ORDER BY t.num_value")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(names, vec!["Lesson", "lessons"]);
+    }
+
+    #[test]
+    fn merging_chains_units_that_overlap_across_both_plans() {
+        let (_t, mut conn) = setup();
+        conn.execute_batch("INSERT INTO plan (id, name) VALUES (1, 'from'), (2, 'into');").unwrap();
+        crate::crud::update::create_unit(1, vec!["a".into(), "b".into(), "c".into()], &conn).unwrap();
+        let cd = crate::crud::update::create_unit(2, vec!["C".into(), "d".into()], &conn).unwrap();
+        crate::crud::update::create_unit(2, vec!["a".into(), "e".into()], &conn).unwrap();
+        crate::crud::update::create_unit(2, vec!["z".into()], &conn).unwrap();
+        let big_c: i64 = conn.query_row("SELECT id FROM unit_variant WHERE group_id = ?1 AND name = 'C'", [cd], |r| r.get(0)).unwrap();
+        conn.execute(
+            "INSERT INTO todo_stats (plan_id, date, text, category, num_value, variant_id) VALUES (2, '2026-01-01', 't', 'x', 1, ?1)",
+            [big_c],
+        )
+        .unwrap();
+
+        merge_plans(1, 2, "p two", &mut conn).unwrap();
+
+        let units = unit_names(2, &conn);
+        assert_eq!(units.len(), 2);
+        assert_eq!(units[0], vec!["a", "b", "c", "e", "d"], "one unit, each name once, the first plan's main first");
+        assert_eq!(units[1], vec!["z"]);
+        let logged: String = conn
+            .query_row("SELECT v.name FROM todo_stats t JOIN unit_variant v ON v.id = t.variant_id", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(logged, "c", "an entry on a dropped spelling moves to the kept one");
+    }
 }
 
 #[cfg(test)]

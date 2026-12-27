@@ -227,6 +227,55 @@ pub fn delete_category(plan_id: i64, bit: i64, conn: &Connection) -> Result<()> 
     tx.commit()
 }
 
+pub fn merge_plan_categories(from_id: i64, into_id: i64, conn: &Connection) -> Result<()> {
+    let from: Vec<PlanCategory> = get_plan_categories(from_id, conn)?.into_iter().filter(|c| c.custom).collect();
+    let mut into: Vec<PlanCategory> = get_plan_categories(into_id, conn)?.into_iter().filter(|c| c.custom).collect();
+
+    let mut remap: Vec<(i64, i64)> = Vec::new();
+    for cat in &from {
+        let lower = cat.label.to_lowercase();
+        if let Some(same) = into.iter().find(|c| c.label.to_lowercase() == lower) {
+            // A shared category takes the first plan's spelling
+            conn.execute(
+                "UPDATE plan_category SET name = ?1 WHERE plan_id = ?2 AND bit = ?3",
+                rusqlite::params![cat.label, into_id, same.bit],
+            )?;
+            remap.push((cat.bit, same.bit));
+            continue;
+        }
+        let free = CUSTOM_BITS.into_iter().find(|b| !into.iter().any(|c| c.bit == *b)).ok_or_else(|| {
+            invalid("The merged plan would have more than 2 custom categories. Delete or rename one first.")
+        })?;
+        conn.execute(
+            "INSERT OR REPLACE INTO plan_category (plan_id, bit, name, color) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![into_id, free, cat.label, cat.color],
+        )?;
+        into.push(PlanCategory { bit: free, ..cat.clone() });
+        remap.push((cat.bit, free));
+    }
+
+    let custom_mask = CUSTOM_BITS.iter().fold(0, |m, b| m | b);
+    let remapped = |mask: i64| {
+        remap.iter().fold(mask & !custom_mask, |m, (src, dst)| if mask & src != 0 { m | dst } else { m })
+    };
+    for table in ["todo", "todo_stats"] {
+        let mut stmt = conn.prepare(&format!("SELECT id, category FROM {table} WHERE plan_id = ?1 AND (category & ?2) != 0"))?;
+        let rows: Vec<(i64, i64)> = stmt
+            .query_map(rusqlite::params![from_id, custom_mask], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_>>()?;
+        for (id, mask) in rows {
+            conn.execute(&format!("UPDATE {table} SET category = ?1 WHERE id = ?2"), rusqlite::params![remapped(mask), id])?;
+        }
+    }
+    // A deck with categories in both plans counts for all of them
+    for (key, mask) in get_deck_categories(from_id, conn)? {
+        add_deck_category(into_id, &key, remapped(mask), conn)?;
+    }
+    conn.execute("DELETE FROM deck_category WHERE plan_id = ?1", [from_id])?;
+    conn.execute("DELETE FROM plan_category WHERE plan_id = ?1", [from_id])?;
+    Ok(())
+}
+
 pub fn deck_key(deck_id: i64) -> String {
     format!("o:{deck_id}")
 }
@@ -408,6 +457,33 @@ mod tests {
     }
 
     #[test]
+    fn merging_matches_by_name_then_fills_free_slots() {
+        let (_t, conn) = setup();
+        create_category(1, "Travel", "#111111", &conn).unwrap();
+        create_category(1, "music", "#222222", &conn).unwrap();
+        create_category(2, "Music", "#333333", &conn).unwrap();
+        let t = todo(&conn, 1, 128 | 256);
+        let e = entry(&conn, 1, 128 | 256);
+        merge_plan_categories(1, 2, &conn).unwrap();
+
+        let into = get_plan_categories(2, &conn).unwrap();
+        let labels: Vec<_> = into.iter().filter(|c| c.custom).map(|c| (c.bit, c.label.as_str())).collect();
+        assert_eq!(labels, vec![(128, "music"), (256, "Travel")], "the first plan's spelling wins");
+        let mask: i64 = conn.query_row("SELECT category FROM todo WHERE id = ?1", [t], |r| r.get(0)).unwrap();
+        assert_eq!(mask, 128 | 256);
+        assert_eq!(cat_of(&conn, e), 128 | 256);
+    }
+
+    #[test]
+    fn merging_refuses_a_third_custom_category() {
+        let (_t, conn) = setup();
+        create_category(1, "Travel", "#111111", &conn).unwrap();
+        create_category(2, "Music", "#333333", &conn).unwrap();
+        create_category(2, "Art", "#333333", &conn).unwrap();
+        assert!(merge_plan_categories(1, 2, &conn).is_err());
+    }
+
+    #[test]
     fn two_custom_categories_can_swap_names() {
         let conn = Connection::open_in_memory().unwrap();
         crate::db::init_schema(&conn, std::path::Path::new("/x")).unwrap();
@@ -507,6 +583,20 @@ mod tests {
         crate::crud::delete::delete_plan(1, &mut conn).unwrap();
         assert_eq!((deck_mask(&conn, 1, d), deck_mask(&conn, 1, idle)), (1, 0));
         crate::crud::delete::delete_deleted_plan_stats(1, &conn).unwrap();
+        assert!(get_deck_categories(1, &conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn merged_plans_combine_deck_categories_and_follow_moved_custom_ones() {
+        let (_t, mut conn) = setup();
+        create_category(1, "Travel", "#111111", &conn).unwrap();
+        create_category(2, "Music", "#333333", &conn).unwrap();
+        let (d, e) = (deck(&conn, "d"), deck(&conn, "e"));
+        set_deck_category(1, &deck_key(d), 1 | 128, &conn).unwrap();
+        set_deck_category(2, &deck_key(d), 8 | 128, &conn).unwrap();
+        set_deck_category(1, &deck_key(e), 128, &conn).unwrap();
+        crate::crud::create::merge_plans(1, 2, "m", &mut conn).unwrap();
+        assert_eq!((deck_mask(&conn, 2, d), deck_mask(&conn, 2, e)), (1 | 8 | 128 | 256, 256));
         assert!(get_deck_categories(1, &conn).unwrap().is_empty());
     }
 

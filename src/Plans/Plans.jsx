@@ -7,7 +7,7 @@ import { NAME_MAX, UNIT_NAME_MAX, capWhole, capOrder, cleanName } from "../limit
 import Todos from "./Todos";
 import UnitPicker from "../UnitPicker";
 import { PLANS_CHANGED_EVENT, dropStudyTimers } from "../Homepage";
-import { computeFrequency, computeCategory, maskToArray, maskToCategories, BUILTIN_CATEGORY_MASK, FrequencyPicker, CategoryPicker, ItemCategories, useCategoryChanges, usePlanCategories, forgetPlanCategories, deckKey, useLastPlan } from "./PlanUtils";
+import { computeFrequency, computeCategory, maskToArray, maskToCategories, BUILTIN_CATEGORY_MASK, FrequencyPicker, CategoryPicker, ItemCategories, useCategoryChanges, usePlanCategories, reloadPlanCategories, forgetPlanCategories, deckKey, useLastPlan } from "./PlanUtils";
 import { useRevealNew, Tip, AskPopup, ConfirmDelete, Count, GroupTypeBadge, SelectMenu, ActionMenu, Linkify, ResourceSearch, resourceMatches, byGroupOrder, EmptyState, LoadFailed, AddGlyph, CardMenu, sheetOnMobile, RenameSheet, LinkedName, ResourceType, FilterDropdown, PopupBody } from "../UIUtils";
 import { NavBack, NavActions, NAV_ICONS } from "../NavSlots";
 import { weekOrder } from "../daySettings";
@@ -902,6 +902,10 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
     const [failed, setFailed] = useState(false);
     const [name, setName] = useState("");
     const [creating, setCreating] = useState(false);
+    const [merging, setMerging] = useState(false);
+    const [mergeFrom, setMergeFrom] = useState(null);
+    const [mergeInto, setMergeInto] = useState(null);
+    const [mergeName, setMergeName] = useState("");
     const [editingPlan, setEditingPlan] = useState(null);
     useLastPlan(editingPlan?.id);
     const [todos, setTodos] = useState([]);
@@ -1014,10 +1018,26 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
     });
 
     const reveal = useRevealNew();
+    const copyPlan = (plan) => once(async () => {
+        const existing = new Set(plans.map((p) => p.name));
+        let name = `${plan.name} (copy)`;
+        let n = 2;
+        while (existing.has(name)) { name = `${plan.name} (copy ${n})`; n++; }
+        try {
+            const copy = await loggedInvoke("copy_plan", { planId: plan.id, newName: name });
+            reveal(copy.id);
+            window.dispatchEvent(new Event(PLANS_CHANGED_EVENT));
+            await Promise.all([getPlans(), loadSummaries()]);
+            setToast(`${copy.name} created.`);
+        } catch (e) { logError("catch", e); setToast("Couldn't copy that plan.", "error"); }
+    });
+
     const deletePlan = (plan) => once(async () => {
         try {
             await loggedInvoke("delete_plan", { id: plan.id });
             dropStudyTimers(plan.id);
+            setMergeFrom((id) => id === plan.id ? null : id);
+            setMergeInto((id) => id === plan.id ? null : id);
             forgetPlanCategories(plan.id);
             window.dispatchEvent(new Event(PLANS_CHANGED_EVENT));
             await getPlans();
@@ -1040,6 +1060,38 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
             setEditingPlan((p) => p?.id === plan.id ? { ...p, is_disabled: next } : p);
             setToast(next ? `${plan.name} disabled.` : `${plan.name} enabled.`);
         } catch (e) { logError("catch", e); setToast("Couldn't update that plan.", "error"); }
+    });
+
+    const startMerge = () => {
+        const sorted = [...plans].sort(byLiveThenName);
+        setCreating(false);
+        setMerging(true);
+        setMergeFrom(sorted[0]?.id ?? null);
+        setMergeInto(sorted[1]?.id ?? null);
+        setMergeName("");
+    };
+
+    const confirmMerge = () => once(async () => {
+        if (!mergeFrom || !mergeInto) { setToast("Select two plans.", "warn"); return; }
+        if (mergeFrom === mergeInto) { setToast("Select two different plans.", "warn"); return; }
+        if (!cleanName(mergeName)) { setToast("Enter a name for the merged plan.", "warn"); return; }
+        try {
+            await loggedInvoke("merge_plans", { fromId: mergeFrom, intoId: mergeInto, newName: mergeName.trim() });
+            reveal(mergeInto);
+            // Both plans may have had a timer running, and neither can be split back out of the merge
+            dropStudyTimers(mergeFrom, mergeInto);
+            forgetPlanCategories(mergeFrom);
+            await reloadPlanCategories(mergeInto);
+            window.dispatchEvent(new Event(PLANS_CHANGED_EVENT));
+            await Promise.all([getPlans(), loadSummaries()]);
+            setMerging(false);
+            setToast(`Plans merged into ${mergeName.trim()}.`);
+        } catch (e) {
+            logError("catch", e);
+            // A refusal the backend words for the user is shown as written, anything else stays generic
+            const refusal = /^Invalid parameter name: (.+)$/s.exec(String(e));
+            setToast(refusal ? refusal[1] : "Couldn't merge those plans.", "error");
+        }
     });
 
     const createPlan = () => once(async () => {
@@ -1211,7 +1263,35 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
                     `${totalDecks} ${totalDecks === 1 ? "deck" : "decks"}`,
                     `${totalResources} ${totalResources === 1 ? "resource" : "resources"}`,
                 ] : null}
-                create={{ form: { open: creating, onToggle: () => setCreating((c) => !c), title: "New Plan", placeholder: "New plan name...", value: name, onChange: setName, onCreate: createPlan } }} />
+                buttons={[{ label: "Merge Plans", icon: NAV_ICONS.merge, onClick: startMerge, disabled: plans.length < 2 }]}
+                create={{ form: { open: creating, onToggle: () => { setCreating((c) => !c); setMerging(false); }, title: "New Plan", placeholder: "New plan name...", value: name, onChange: setName, onCreate: createPlan } }} />
+            {merging && sheetOnMobile(
+                <div className="plan-merge-panel">
+                    <div style={{ fontSize: 13, fontWeight: 500, color: "var(--t-text)" }}>Merge Plans</div>
+                    <div className="plan-merge-row">
+                        <SelectMenu value={mergeFrom} onChange={(v) => setMergeFrom(v)}
+                            placeholder="Select a plan"
+                            options={[...plans].sort(byLiveThenName).filter(p => p.id !== mergeInto).map(p => ({ value: p.id, label: p.name }))} />
+                        <button type="button" className="primary t-merge-swap" title="Swap the two plans" aria-label="Swap the two plans"
+                            onClick={() => { setMergeFrom(mergeInto); setMergeInto(mergeFrom); }}>{IS_MOBILE ? "⇅" : "⇄"}</button>
+                        <SelectMenu value={mergeInto} onChange={(v) => setMergeInto(v)}
+                            placeholder="Select a plan"
+                            options={[...plans].sort(byLiveThenName).filter(p => p.id !== mergeFrom).map(p => ({ value: p.id, label: p.name }))} />
+                    </div>
+                    <input type="text" maxLength={NAME_MAX} className="t-merge-name" placeholder="New plan name..." value={mergeName}
+                        onChange={(e) => setMergeName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") confirmMerge(); if (e.key === "Escape") setMerging(false); }} />
+                    <div className="t-panel-foot">
+                        <div className="t-panel-note">
+                            The two source plans will be deleted after their decks, todos, resources and logged history move into the new plan. The second plan's todos follow the first plan's, and any units and categories with the same name are combined.
+                        </div>
+                        <div className="t-panel-btns">
+                            <button className="primary" onClick={confirmMerge}>Merge</button>
+                            <button onClick={() => setMerging(false)}>Cancel</button>
+                        </div>
+                    </div>
+                </div>,
+              { title: "Merge Plans", className: "m-sheet--merge", onClose: () => setMerging(false) })}
             <div className="landing-body">
                 {!loading && failed && <LoadFailed what="plans" onRetry={() => once(getPlans)} />}
                 {!loading && !failed && plans.length === 0 && <EmptyState title="No plans yet">Press <AddGlyph family="plans" /> at the top right to create one.</EmptyState>}
@@ -1259,11 +1339,13 @@ export default function Plans({ setToast, onNavigateToGroup, returnContext, onCo
                             ) : IS_MOBILE ? (
                                 <CardMenu tone="plan" title={plan.name} items={[
                                     { label: "Edit", onClick: () => { setEditingId(plan.id); setEditingName(plan.name); } },
+                                    { label: "Copy", onClick: () => copyPlan(plan) },
                                     { label: "Delete", danger: true, confirm: planAsk(summaries[plan.id]), onClick: () => deletePlan(plan) },
                                 ]} />
                             ) : (
                                 <>
                                     <button onClick={(e) => { e.stopPropagation(); setEditingId(plan.id); setEditingName(plan.name); }}>Edit</button>
+                                    <button onClick={(e) => { e.stopPropagation(); copyPlan(plan); }}>Copy</button>
                                     <ConfirmDelete name={plan.name} ask={planAsk(summaries[plan.id])} onConfirm={() => deletePlan(plan)} />
                                 </>
                             )}

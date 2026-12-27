@@ -166,6 +166,8 @@ pub fn run() {
             commands::plans::update_plan,
             commands::plans::set_plan_disabled,
             commands::plans::delete_plan,
+            commands::plans::merge_plans,
+            commands::plans::copy_plan,
             commands::todos::create_todo,
             commands::todos::get_todos,
             commands::todos::update_todo,

@@ -1022,6 +1022,75 @@ pub fn copy_unit_group(group_id: i64, plan_id: i64, conn: &Connection) -> Result
     Ok(map)
 }
 
+/// Folds a merged plan's units into the target's. Units sharing any spelling, ignoring case,
+/// chain into one, the first plan's spelling and main name win, and the rest move across whole
+pub fn merge_plan_units(from_id: i64, into_id: i64, conn: &Connection) -> Result<()> {
+    let units: Vec<Unit> = crate::crud::read::get_units(from_id, conn)?
+        .into_iter()
+        .chain(crate::crud::read::get_units(into_id, conn)?)
+        .collect();
+
+    // Union-find over the units, joined whenever two share a spelling
+    let mut parent: Vec<usize> = (0..units.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    let mut first_with: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (i, unit) in units.iter().enumerate() {
+        for v in &unit.variants {
+            let key = v.name.to_lowercase();
+            match first_with.get(&key) {
+                Some(&j) => {
+                    let (a, b) = (root(&mut parent, i), root(&mut parent, j));
+                    // The earlier unit roots the set, so a first-plan unit always leads it
+                    if a != b {
+                        parent[a.max(b)] = a.min(b);
+                    }
+                }
+                None => {
+                    first_with.insert(key, i);
+                }
+            }
+        }
+    }
+
+    for i in 0..units.len() {
+        let base = root(&mut parent, i);
+        if base != i {
+            continue;
+        }
+        let members: Vec<usize> = (0..units.len()).filter(|&k| root(&mut parent, k) == base).collect();
+        let target = units[base].id;
+        let mut kept: Vec<(String, i64)> = Vec::new();
+        for &k in &members {
+            for v in &units[k].variants {
+                let key = v.name.to_lowercase();
+                if let Some((_, same)) = kept.iter().find(|(n, _)| *n == key) {
+                    conn.execute("UPDATE todo SET variant_id = ?1 WHERE variant_id = ?2", rusqlite::params![same, v.id])?;
+                    conn.execute("UPDATE todo_stats SET variant_id = ?1 WHERE variant_id = ?2", rusqlite::params![same, v.id])?;
+                    // The kept spelling takes the other plan's plural when it has none
+                    conn.execute(
+                        "UPDATE unit_variant SET plural = COALESCE(plural, ?1) WHERE id = ?2",
+                        rusqlite::params![v.plural, same],
+                    )?;
+                    conn.execute("DELETE FROM unit_variant WHERE id = ?1", [v.id])?;
+                } else {
+                    conn.execute(
+                        "UPDATE unit_variant SET group_id = ?1, plan_id = ?2, position = ?3 WHERE id = ?4",
+                        rusqlite::params![target, into_id, kept.len() as i64, v.id],
+                    )?;
+                    kept.push((key, v.id));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn add_variant(group_id: i64, words: impl Into<UnitWords>, conn: &Connection) -> Result<i64> {
     let UnitWords { name, plural } = words.into().cleaned();
     if name.is_empty() {
@@ -1299,7 +1368,7 @@ mod tests {
 
 #[cfg(test)]
 mod invariant_tests {
-    use super::{add_variant, copy_unit_group, create_unit, merge_units, rename_variant, set_main_variant, update_todo};
+    use super::{add_variant, copy_unit_group, create_unit, merge_plan_units, merge_units, rename_variant, set_main_variant, update_todo};
     use crate::crud::models::UnitWords;
     use rusqlite::Connection;
 
@@ -1375,6 +1444,17 @@ mod invariant_tests {
 
         copy_unit_group(page, 2, &conn).unwrap();
         assert_eq!(plurals(2, &conn), plurals(1, &conn), "a copied plan keeps its plurals");
+    }
+
+    #[test]
+    fn merged_plans_keep_whichever_plural_was_typed() {
+        let conn = unit_app();
+        create_unit(1, vec![words("page", "pages"), "ch".into()], &conn).unwrap();
+        create_unit(2, vec!["page".into(), words("ch", "chs")], &conn).unwrap();
+        merge_plan_units(1, 2, &conn).unwrap();
+        let mut kept: Vec<_> = plurals(2, &conn).concat();
+        kept.sort();
+        assert_eq!(kept, [Some("chs".to_string()), Some("pages".to_string())]);
     }
 
     #[test]
