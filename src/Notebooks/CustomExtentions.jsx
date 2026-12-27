@@ -46,7 +46,7 @@ function RevealBlockView({ node, updateAttributes, editor }) {
                     {isEditable ? (
                         <textarea
                             value={node.attrs.prompt}
-                            placeholder="Write your prompt here…"
+                            placeholder="Write your prompt here..."
                             onChange={(e) => updateAttributes({ prompt: e.target.value })}
                             rows={2}
                             style={{
@@ -85,7 +85,7 @@ function RevealBlockView({ node, updateAttributes, editor }) {
                     {isEditable ? (
                         <textarea
                             value={node.attrs.answer}
-                            placeholder="Write the answer here…"
+                            placeholder="Write the answer here..."
                             onChange={(e) => updateAttributes({ answer: e.target.value })}
                             rows={3}
                             style={{
@@ -148,5 +148,33 @@ export const RevealBlock = Node.create({
 
     addNodeView() {
         return ReactNodeViewRenderer(RevealBlockView);
+    },
+});
+// Video: an embedded clip stored like a page image, src for display and rawPath for saving
+export const Video = Node.create({
+    name: "video",
+    group: "block",
+    atom: true,
+    draggable: true,
+
+    addAttributes() {
+        return { src: { default: null }, rawPath: { default: null } };
+    },
+
+    parseHTML() {
+        return [{ tag: "video[src]" }];
+    },
+
+    // WebKit leaves a grey box until a time fragment makes it paint the first frame
+    renderHTML({ HTMLAttributes }) {
+        const src = HTMLAttributes.src;
+        const shown = src && !src.includes("#") ? `${src}#t=0.001` : src;
+        return ["video", mergeAttributes(HTMLAttributes, { src: shown, controls: "true", preload: "metadata" })];
+    },
+
+    addCommands() {
+        return {
+            setVideo: (attrs) => ({ commands }) => commands.insertContent({ type: this.name, attrs }),
+        };
     },
 });

@@ -1,11 +1,24 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { NewCardForm, CardSearchForm, CardEditor } from "../Decks/Decks";
-import { ConfirmDelete, CreateMenu, SelectMenu } from "../UIUtils";
+import { useRevealNew, ConfirmDelete, Count, SelectMenu, EmptyState, LoadFailed, AddGlyph, startHeightDrag, CardMenu, sheetOnMobile, RenameSheet } from "../UIUtils";
+import { NavBack, NavActions, NAV_ICONS } from "../NavSlots";
+import { IS_MOBILE } from "../platform";
+import Glyph from "../mobile/Glyph";
+import Caret from "../Caret";
+import CardFoot from "../mobile/CardFoot";
+import { cutText } from "../mobile/cutText";
+import { useMobileBack } from "../mobile/backStack";
+import { pickMedia, saveMediaBytes } from "../mobile/media";
 import { mediaSrc } from "../mediaPaths";
 import { AudioPlayer } from "../Decks/CardFace";
 import { loggedInvoke, logError } from "../logger";
-import { open } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { once } from "../once";
+import { openLink, toUrl } from "../links";
+import { registerSaver } from "../openEdits";
+import { NAME_MAX, cleanName } from "../limits";
+import { useAudioRecorder, fmtRecTime } from "../audioRecorder";
+import { save } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pickFile";
 import { Link } from "@tiptap/extension-link";
 import { useEditor, EditorContent } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
@@ -18,14 +31,26 @@ import { TextAlign } from "@tiptap/extension-text-align";
 import { Color } from "@tiptap/extension-color";
 import { TextStyle, FontSize } from "@tiptap/extension-text-style";
 import { Highlight } from "@tiptap/extension-highlight";
-import { RevealBlock } from "./CustomExtentions";
+import { RevealBlock, Video } from "./CustomExtentions";
 import { rewriteContentForDisplay, rewriteContentForSave, stripPastedFonts } from "./NotebookUtils";
 import "./Notebooks.css";
+
 
 const VIEW_NOTEBOOKS = "notebooks";
 const VIEW_PAGES     = "pages";
 
 // Choosing the default size clears the mark instead of setting one, matching the base size
+// Text lines drawn flush to one side or centred
+const ALIGN_X = { left: [4, 4], center: [4, 7], right: [4, 10] };
+function AlignIcon({ side }) {
+    const [x, short] = ALIGN_X[side];
+    return (
+        <svg viewBox="0 0 24 24" width="15" height="15" style={{ display: "block" }} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d={`M${x} 6h16M${short} 12h10M${x} 18h16`} />
+        </svg>
+    );
+}
+
 const FONT_SIZES = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32];
 const DEFAULT_FONT_SIZE = 13;
 
@@ -75,13 +100,6 @@ const FillableTableHeader = TableHeader.extend({
     addAttributes() { return { ...this.parent?.(), ...cellFillAttribute }; },
 });
 
-async function pickFile(extensions) {
-    try {
-        const path = await open({ multiple: false, filters: [{ name: "File", extensions }] });
-        return path ?? null;
-    } catch { return null; }
-}
-
 // Matches the backend's ORDER BY name COLLATE NOCASE
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
@@ -101,6 +119,7 @@ function isContentEmpty(json) {
 function NotebookList({ setToast, onOpenNotebook }) {
     const [notebooks, setNotebooks] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [pageCounts, setPageCounts] = useState({});
     const [newName, setNewName] = useState("");
     const [editingId, setEditingId] = useState(null);
@@ -108,43 +127,47 @@ function NotebookList({ setToast, onOpenNotebook }) {
 
     const [creating, setCreating] = useState(false);
     const [merging, setMerging] = useState(false);
+    useMobileBack(merging, () => setMerging(false));
+    useMobileBack(editingId !== null, () => setEditingId(null));
     const [mergeNotebookA, setMergeNotebookA] = useState(null);
     const [mergeNotebookB, setMergeNotebookB] = useState(null);
     const [mergeName, setMergeName] = useState("");
 
     useEffect(() => {
-        loggedInvoke("get_notebooks").then(setNotebooks).catch(e => logError("catch", e)).finally(() => setLoading(false));
+        loggedInvoke("get_notebooks").then((n) => { setNotebooks(n); setFailed(false); }).catch(e => { logError("catch", e); setFailed(true); }).finally(() => setLoading(false));
         loggedInvoke("get_notebook_page_counts")
             .then(rows => setPageCounts(Object.fromEntries(rows)))
             .catch(e => logError("catch", e));
     }, []);
 
-    const createNotebook = async () => {
-        const name = newName.trim();
-        if (!name) {setToast("Please enter a valid name.", "warn"); return; };
+    const reveal = useRevealNew();
+    const createNotebook = () => once(async () => {
+        const name = cleanName(newName);
+        if (!name) {setToast("Enter a valid name.", "warn"); return; };
         try {
             const nb = await loggedInvoke("create_notebook", { name });
+            reveal(nb.id);
             setNotebooks((prev) => [...prev, nb].sort(byName));
-            setToast(`${nb.name} successfully created.`);
+            setToast(`${nb.name} created.`);
             setNewName("");
             setCreating(false);
-        } catch (e) { logError("catch", e); setToast("Failed to create notebook.", "error"); }
-    };
+        } catch (e) { logError("catch", e); setToast("Couldn't create that notebook.", "error"); }
+    });
 
     const startEdit = (nb, e) => { e.stopPropagation(); setEditingId(nb.id); setEditingName(nb.name); };
 
-    const confirmEdit = async (id) => {
-        const name = editingName.trim();
-        if (!name) { setEditingId(null); setToast("Please enter a valid name.", "warn"); return; }
+    const confirmEdit = (id) => once(async () => {
+        const name = cleanName(editingName);
+        if (!name) { setEditingId(null); setToast("Enter a valid name.", "warn"); return; }
         try {
             await loggedInvoke("update_notebook", { notebook: { id, plan_id: null, name, group_type: "notebook" } });
             setNotebooks((prev) => prev.map((n) => n.id === id ? { ...n, name } : n).sort(byName));
-            setToast(`${editingName} successfully updated.`);
-        } catch (e) { logError("catch", e); setToast("Failed to update notebook.", "error"); }
+            setToast(`${editingName} updated.`);
+        } catch (e) { logError("catch", e); setToast("Couldn't update that notebook.", "error"); }
         setEditingId(null);
-    };
+    });
 
-    const duplicateNotebook = async (nb) => {
+    const duplicateNotebook = (nb) => once(async () => {
         const existing = new Set(notebooks.map((n) => n.name));
         let name = `${nb.name} (copy)`;
         let n = 2;
@@ -157,18 +180,21 @@ function NotebookList({ setToast, onOpenNotebook }) {
             ]);
             setNotebooks(updated);
             setPageCounts(Object.fromEntries(counts));
+            reveal(copy.id);
             setToast(`${copy.name} created.`);
-        } catch (e) { logError("catch", e); setToast("Failed to duplicate notebook.", "error"); }
-    };
+        } catch (e) { logError("catch", e); setToast("Couldn't copy that notebook.", "error"); }
+    });
 
-    const deleteNotebook = async (id) => {
+    const deleteNotebook = (id) => once(async () => {
         const target = notebooks.find((n) => n.id === id);
         try {
             await loggedInvoke("delete_notebook", { id });
             setNotebooks((prev) => prev.filter((n) => n.id !== id));
+            setMergeNotebookA((picked) => picked === id ? null : picked);
+            setMergeNotebookB((picked) => picked === id ? null : picked);
             setToast(`${target?.name ?? "Notebook"} deleted.`);
-        } catch (e) { logError("catch", e); setToast("Failed to delete notebook.", "error"); }
-    };
+        } catch (e) { logError("catch", e); setToast("Couldn't delete that notebook.", "error"); }
+    });
 
     const startMerge = () => {
         setCreating(false);
@@ -178,102 +204,117 @@ function NotebookList({ setToast, onOpenNotebook }) {
         setMergeName("");
     };
 
-    const confirmMerge = async () => {
-        if (!mergeNotebookA || !mergeNotebookB) { setToast("Please select two notebooks.", "warn"); return; }
-        if (mergeNotebookA === mergeNotebookB) { setToast("Please select two different notebooks.", "warn"); return; }
-        if (!mergeName.trim()) { setToast("Please enter a name for the merged notebook.", "warn"); return; }
+    const confirmMerge = () => once(async () => {
+        if (!mergeNotebookA || !mergeNotebookB) { setToast("Select two notebooks.", "warn"); return; }
+        if (mergeNotebookA === mergeNotebookB) { setToast("Select two different notebooks.", "warn"); return; }
+        if (!cleanName(mergeName)) { setToast("Enter a name for the merged notebook.", "warn"); return; }
         try {
             const newNb = await loggedInvoke("merge_notebooks", {
                 notebookAId: mergeNotebookA,
                 notebookBId: mergeNotebookB,
                 newName: mergeName.trim(),
             });
-            const updatedNotebooks = await loggedInvoke("get_notebooks");
+            const [updatedNotebooks, counts] = await Promise.all([
+                loggedInvoke("get_notebooks"),
+                loggedInvoke("get_notebook_page_counts"),
+            ]);
             setNotebooks(updatedNotebooks);
+            setPageCounts(Object.fromEntries(counts));
+            reveal(newNb.id);
             setToast(`Notebooks merged into ${newNb.name}.`);
             setMerging(false);
-        } catch (e) { logError("catch", e); setToast("Failed to merge notebooks.", "error"); }
-    };
+        } catch (e) { logError("catch", e); setToast("Couldn't merge those notebooks.", "error"); }
+    });
+
 
     const totalPages = notebooks.reduce((s, nb) => s + (pageCounts[nb.id] ?? 0), 0);
-
     return (
         <>
-            <div className="landing-hdr landing-hdr--notebook">
-                <h2>Notebooks</h2>
-                {notebooks.length > 0 && (
-                    <span className="hdr-context">
-                        {notebooks.length} {notebooks.length === 1 ? "notebook" : "notebooks"} · {totalPages.toLocaleString()} {totalPages === 1 ? "page" : "pages"}
-                    </span>
-                )}
-                <button onClick={startMerge} disabled={notebooks.length < 2}>Merge Notebooks</button>
-                <CreateMenu open={creating}
-                    onToggle={() => { setCreating((c) => !c); setMerging(false); }}
-                    value={newName} onChange={setNewName} onCreate={createNotebook}
-                    title="New Notebook" placeholder="New notebook name..." />
-            </div>
-            {merging && (
+            <NavActions
+                stats={notebooks.length > 0 ? [
+                    `${notebooks.length} ${notebooks.length === 1 ? "notebook" : "notebooks"}`,
+                    `${totalPages.toLocaleString()} ${totalPages === 1 ? "page" : "pages"}`,
+                ] : null}
+                buttons={[{ label: "Merge Notebooks", icon: NAV_ICONS.merge, onClick: startMerge, disabled: notebooks.length < 2 }]}
+                create={{ form: { open: creating, onToggle: () => { setCreating((c) => !c); setMerging(false); }, title: "New Notebook", placeholder: "New notebook name...", value: newName, onChange: setNewName, onCreate: createNotebook } }} />
+            {merging && sheetOnMobile(
                 <div className="nb-merge-panel">
-                    <div style={{ fontSize: 13, fontWeight: 500 }}>Merge two notebooks</div>
+                    <div style={{ fontSize: 13, fontWeight: 500, color: "var(--t-text)" }}>Merge Notebooks</div>
                     <div className="nb-merge-row">
                         <SelectMenu value={mergeNotebookA} onChange={(v) => setMergeNotebookA(v)}
                             placeholder="Select a notebook"
                             options={notebooks.filter(n => n.id !== mergeNotebookB).map(n => ({ value: n.id, label: n.name }))} />
-                        <span style={{ fontSize: 12, color: "var(--t-text-3)" }}>+</span>
+                        <button type="button" className="primary t-merge-swap" title="Swap the two notebooks" aria-label="Swap the two notebooks"
+                            onClick={() => { setMergeNotebookA(mergeNotebookB); setMergeNotebookB(mergeNotebookA); }}>{IS_MOBILE ? "⇅" : "⇄"}</button>
                         <SelectMenu value={mergeNotebookB} onChange={(v) => setMergeNotebookB(v)}
                             placeholder="Select a notebook"
                             options={notebooks.filter(n => n.id !== mergeNotebookA).map(n => ({ value: n.id, label: n.name }))} />
                     </div>
-                    <input type="text" placeholder="New notebook name..." value={mergeName}
-                        onChange={(e) => setMergeName(e.target.value)} />
-                    <div style={{ fontSize: 11, color: "var(--t-text-3)", fontStyle: "italic" }}>
-                        The two source notebooks will be deleted after their pages move into the new notebook. Pages are ordered by date created. If either notebook is linked to a todo, that link will be removed.
+                    <input type="text" maxLength={NAME_MAX} className="t-merge-name" placeholder="New notebook name..." value={mergeName}
+                        onChange={(e) => setMergeName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") confirmMerge(); if (e.key === "Escape") setMerging(false); }} />
+                    <div className="t-panel-foot">
+                        <div className="t-panel-note">
+                            The two source notebooks will be deleted after their pages move into the new notebook. Pages are ordered by date created. Tagged todos and logged history will move to the new notebook.
+                        </div>
+                        <div className="t-panel-btns">
+                            <button className="primary" onClick={confirmMerge}>Merge</button>
+                            <button onClick={() => setMerging(false)}>Cancel</button>
+                        </div>
                     </div>
-                    <div style={{ display: "flex", gap: 8 }}>
-                        <button className="primary" onClick={confirmMerge}>Merge</button>
-                        <button onClick={() => setMerging(false)}>Cancel</button>
-                    </div>
-                </div>
-            )}
+                </div>,
+              { title: "Merge Notebooks", className: "m-sheet--merge", onClose: () => setMerging(false) })}
             <div className="nb-list">
-                {!loading && notebooks.length === 0 && <div className="landing-empty">No notebooks yet. Create one above.</div>}
+                {!loading && failed && <LoadFailed what="notebooks" onRetry={() => once(async () => { try { setNotebooks(await loggedInvoke("get_notebooks")); setFailed(false); } catch (e) { logError("catch", e); } })} />}
+                {!loading && !failed && notebooks.length === 0 && <EmptyState title="No notebooks yet">Press <AddGlyph family="notebooks" /> at the top right to create one.</EmptyState>}
                 {notebooks.map((nb) => (
-                    <div className="landing-card landing-card--notebook" key={nb.id} onClick={() => onOpenNotebook(nb)}>
+                    <div className="landing-card landing-card--notebook" data-item={nb.id} key={nb.id} onClick={() => editingId !== nb.id && onOpenNotebook(nb)}>
                         <div className="landing-card-body">
-                            {editingId === nb.id ? (
-                                <input className="nb-notebook-name-input" value={editingName} autoFocus
+                            {!IS_MOBILE && editingId === nb.id ? (
+                                <input maxLength={NAME_MAX} className="nb-notebook-name-input" value={editingName} autoFocus
                                     onClick={(e) => e.stopPropagation()}
                                     onChange={(e) => setEditingName(e.target.value)}
                                     onKeyDown={(e) => {
                                         if (e.key === "Enter") confirmEdit(nb.id);
                                         if (e.key === "Escape") setEditingId(null);
-                                    }}
-                                    onBlur={() => confirmEdit(nb.id)} />
+                                    }} />
                             ) : (
                                 <>
-                                    <span className="landing-card-name">{nb.name}</span>
+                                    <span className="landing-card-name">{cutText(nb.name)}</span>
+                                    {IS_MOBILE && <CardFoot facts={[[pageCounts[nb.id] ?? 0, (pageCounts[nb.id] ?? 0) === 1 ? "page" : "pages", "plum"]]} />}
+                                    {!IS_MOBILE && (
                                     <div className="landing-card-stats">
                                         <span className="landing-stat landing-stat--page">
-                                            <b>{pageCounts[nb.id] ?? 0}</b>
+                                            <b>{(pageCounts[nb.id] ?? 0).toLocaleString()}</b>
                                             <span>{(pageCounts[nb.id] ?? 0) === 1 ? "page" : "pages"}</span>
                                         </span>
                                         <span className="landing-stat-divider" />
                                         <button className="nb-newpage-btn" style={{ alignSelf: "center" }} onClick={(e) => { e.stopPropagation(); onOpenNotebook(nb, true); }}>+ New Page</button>
                                     </div>
+                                    )}
                                 </>
                             )}
                         </div>
                         <div className="landing-card-actions" onClick={(e) => e.stopPropagation()}>
-                            {editingId === nb.id ? (
+                            {IS_MOBILE && editingId === nb.id && <RenameSheet title="Edit Notebook" value={editingName} onChange={setEditingName}
+                                onSave={() => confirmEdit(nb.id)} onCancel={() => setEditingId(null)} />}
+                            {!IS_MOBILE && editingId === nb.id ? (
                                 <>
                                     <button className="primary" onMouseDown={(e) => e.preventDefault()} onClick={() => confirmEdit(nb.id)}>Save</button>
                                     <button onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingId(null)}>Cancel</button>
                                 </>
+                            ) : IS_MOBILE ? (
+                                <CardMenu tone="notebook" title={nb.name} items={[
+                                    { label: "New Page", onClick: () => onOpenNotebook(nb, true) },
+                                    { label: "Edit", onClick: () => startEdit(nb, { stopPropagation() {} }) },
+                                    { label: "Copy", onClick: () => duplicateNotebook(nb) },
+                                    { label: "Delete", danger: true, confirm: notebookAsk(pageCounts[nb.id]), onClick: () => deleteNotebook(nb.id) },
+                                ]} />
                             ) : (
                                 <>
                                     <button onClick={(e) => startEdit(nb, e)}>Edit</button>
-                                    <button onClick={(e) => { e.stopPropagation(); duplicateNotebook(nb); }}>Duplicate</button>
-                                    <ConfirmDelete onConfirm={() => deleteNotebook(nb.id)} small />
+                                    <button onClick={(e) => { e.stopPropagation(); duplicateNotebook(nb); }}>Copy</button>
+                                    <ConfirmDelete name={nb.name} ask={notebookAsk(pageCounts[nb.id])} onConfirm={() => deleteNotebook(nb.id)} />
                                 </>
                             )}
                         </div>
@@ -284,126 +325,46 @@ function NotebookList({ setToast, onOpenNotebook }) {
     );
 }
 
-// Audio Recorder
-
-// 16 kHz is plenty for voice and keeps the WAV and its IPC payload far smaller
-const WAV_RATE = 16000;
-
-function encodeWav(pcm, srcRate) {
-    let samples = pcm;
-    let rate = srcRate;
-    if (srcRate > WAV_RATE) {
-        const n = Math.floor(pcm.length * WAV_RATE / srcRate);
-        samples = new Float32Array(n);
-        const step = srcRate / WAV_RATE;
-        for (let i = 0; i < n; i++) {
-            const pos = i * step, j = Math.floor(pos), frac = pos - j;
-            samples[i] = pcm[j] + (pcm[Math.min(j + 1, pcm.length - 1)] - pcm[j]) * frac;
-        }
-        rate = WAV_RATE;
-    }
-    const buf = new ArrayBuffer(44 + samples.length * 2);
-    const v = new DataView(buf);
-    const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-    ws(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); ws(8, "WAVE");
-    ws(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    ws(36, "data"); v.setUint32(40, samples.length * 2, true);
-    for (let i = 0; i < samples.length; i++) {
-        const s = Math.max(-1, Math.min(1, samples[i]));
-        v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-    }
-    return new Uint8Array(buf);
+// Swaps characters any of Windows, macOS or Linux reject in a file name, and dodges reserved names
+function safeFileName(name) {
+    const cleaned = (name ?? "")
+        // eslint-disable-next-line no-control-regex -- control characters are invalid in file names
+        .replace(/[<>:"/\\|?*\u0000-\u001F]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/[. ]+$/, "")
+        .slice(0, 120)
+        .trim();
+    if (!cleaned) return "Recording";
+    return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(cleaned) ? `${cleaned} recording` : cleaned;
 }
 
-// MediaRecorder is deliberately not used, WebKitGTK advertises a type but emits zero bytes
-function useAudioRecorder({ audioFile, onAudioChange }) {
-    const [recording, setRecording] = useState(false);
-    const [paused, setPaused] = useState(false);
-    const ctxRef = useRef(null);
-    const nodesRef = useRef([]);
-    const chunksRef = useRef([]);
-    const pausedRef = useRef(false);
-    const streamRef = useRef(null);
+const notebookAsk = (pages = 0) => <>The notebook{pages > 0 && <> and its <Count n={pages} one="page" /></>} will be deleted. Delete?</>;
+const pageAsk = (page) => `The page${page.audio_file ? " and its audio" : ""} will be deleted. Delete?`;
 
-    function teardown() {
-        streamRef.current?.getTracks().forEach(t => t.stop());
-        streamRef.current = null;
-        nodesRef.current.forEach(n => { try { n.disconnect(); } catch { /* already gone */ } });
-        nodesRef.current = [];
-        ctxRef.current?.close().catch(() => {});
-        ctxRef.current = null;
-    }
-
-    useEffect(() => teardown, []);
-
-    async function startRecording() {
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-            streamRef.current = stream;
-            const ctx = new AudioContext();
-            ctxRef.current = ctx;
-            const source = ctx.createMediaStreamSource(stream);
-            const proc = ctx.createScriptProcessor(4096, 1, 1);
-            // A zero-gain sink keeps the mic from echoing while the processor stays wired
-            const sink = ctx.createGain();
-            sink.gain.value = 0;
-            chunksRef.current = [];
-            pausedRef.current = false;
-            proc.onaudioprocess = (e) => {
-                if (!pausedRef.current) chunksRef.current.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-            };
-            source.connect(proc);
-            proc.connect(sink);
-            sink.connect(ctx.destination);
-            nodesRef.current = [source, proc, sink];
-            setRecording(true);
-            setPaused(false);
-        } catch (e) { logError("microphone_access", e); teardown(); }
-    }
-
-    function pauseRecording() { pausedRef.current = true; setPaused(true); }
-    function resumeRecording() { pausedRef.current = false; setPaused(false); }
-
-    async function stopRecording() {
-        const rate = ctxRef.current?.sampleRate ?? 44100;
-        teardown();
-        setRecording(false);
-        setPaused(false);
-        const chunks = chunksRef.current;
-        chunksRef.current = [];
-        const total = chunks.reduce((n, c) => n + c.length, 0);
-        if (total === 0) return;
-        const pcm = new Float32Array(total);
-        let off = 0;
-        for (const c of chunks) { pcm.set(c, off); off += c.length; }
-        try {
-            const path = await loggedInvoke("save_page_audio", {
-                data: Array.from(encodeWav(pcm, rate)),
-                mime: "audio/wav",
-            });
-            onAudioChange(path);
-        } catch (e) { logError("save_page_audio", e); }
-    }
-
-    // Only clears the reference, since deleting from disk here broke Cancel, and the real
-    // cleanup happens on save or when orphaned media is swept
-    function deleteAudio() { onAudioChange(null); }
-
-    return { recording, paused, startRecording, pauseRecording, resumeRecording, stopRecording, deleteAudio };
+// Copies a stored recording to wherever the user picks, named after the page when known
+async function downloadAudio(path, name) {
+    const ext = (path.split(".").pop() ?? "wav").toLowerCase();
+    try {
+        const dest = await save({ defaultPath: `${safeFileName(name)}.${ext}`, filters: [{ name: "Audio", extensions: [ext] }] });
+        if (dest) await loggedInvoke("export_page_audio", { path, dest });
+    } catch (e) { logError("export_page_audio", e); }
 }
+
+const savePageRecording = (wav) => IS_MOBILE ? saveMediaBytes(wav, "page-audio") : loggedInvoke("save_media_bytes", wav, { headers: { kind: "page-audio" } });
 
 // With a clip present the play button takes the record slot, so re-recording means deleting first
-function AudioControls({ audioFile, audio }) {
+function AudioControls({ audioFile, audio, audioName }) {
     if (audio.recording) {
         return (
             <>
                 {!audio.paused ? (
-                    <button className="nb-tb-btn record recording pause" onClick={audio.pauseRecording}>⏸ Pause</button>
+                    <button className="nb-tb-btn record recording pause" onClick={audio.pauseRecording}><Glyph c="⏸" /> Pause</button>
                 ) : (
-                    <button className="nb-tb-btn record recording" onClick={audio.resumeRecording}>▶ Resume</button>
+                    <button className="nb-tb-btn record recording" onClick={audio.resumeRecording}><Glyph c="▶" /> Resume</button>
                 )}
-                <button className="nb-tb-btn stop" onClick={audio.stopRecording}>■ Stop</button>
+                <button className="nb-tb-btn stop" onClick={audio.stopRecording}><Glyph c="■" /> Stop</button>
+                <span className="t-rec-time">{fmtRecTime(audio.elapsed)}</span>
             </>
         );
     }
@@ -411,24 +372,29 @@ function AudioControls({ audioFile, audio }) {
         return (
             <>
                 <AudioPlayer path={audioFile} buttonClassName="audio-btn sm" seekable />
-                <button className="nb-tb-btn danger" onClick={audio.deleteAudio}>Delete Audio</button>
+                {!IS_MOBILE && <button className="nb-tb-btn" onClick={() => downloadAudio(audioFile, audioName)}>Download</button>}
+                <ConfirmDelete className="nb-tb-btn danger" label={IS_MOBILE ? "Delete" : "Delete Audio"} name={audioName || "Untitled page"} ask="The audio will be deleted from this page. Delete?" onConfirm={audio.deleteAudio} />
             </>
         );
     }
     return (
-        <button className="nb-tb-btn record" onClick={audio.startRecording}>● Record</button>
+        <button className="nb-tb-btn record" onClick={audio.startRecording}><Glyph c="●" /> Record</button>
     );
 }
 
 // Page Editor
 
-export function PageEditor({ header, content, onChange, editable, audioFile, onAudioChange }) {
+export function PageEditor({ header, content, onChange, editable, audioFile, onAudioChange, audioName, recorderRef, onRecordError }) {
     const [linkPrompt, setLinkPrompt] = useState(false);
     const [linkText, setLinkText] = useState("");
     const [linkUrl, setLinkUrl] = useState("");
     const [colorPrompt, setColorPrompt] = useState(false);
     const [fillPrompt, setFillPrompt] = useState(false);
-    const audio = useAudioRecorder({ audioFile, onAudioChange: onAudioChange ?? (() => {}) });
+    useMobileBack(linkPrompt, () => closeLinkPrompt());
+    useMobileBack(colorPrompt, () => setColorPrompt(false));
+    useMobileBack(fillPrompt, () => setFillPrompt(false));
+    const audio = useAudioRecorder({ save: savePageRecording, onAudioChange: onAudioChange ?? (() => {}), onError: onRecordError });
+    if (recorderRef) recorderRef.current = audio;
 
     const toolbarRef = useRef(null);
     const [tbScroll, setTbScroll] = useState({ l: false, r: false });
@@ -449,6 +415,8 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
     }, []);
 
     const editor = useEditor({
+        // The toolbar reads the cursor's styles, so it redraws on every change
+        shouldRerenderOnTransaction: true,
         extensions: [
             // Heading is off since sizing is a numeric font size, not a document level, and
             // legacy heading nodes are migrated on load
@@ -469,6 +437,7 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
             FillableTableHeader,
             TextAlign.configure({ types: ["paragraph"] }),
             RevealBlock,
+            Video,
         ],
         content: content ?? null,
         editable,
@@ -483,6 +452,7 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
         if (current !== incoming) {
             setTimeout(() => { editor.commands.setContent(content ?? null, false); }, 0);
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new editor is built with current content whenever editable changes
     }, [content]);
 
     useEffect(() => {
@@ -497,9 +467,27 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
 
     const insertImage = useCallback(async () => {
         if (!editor) return;
-        const path = await pickFile(["png", "jpg", "jpeg", "gif", "webp"]);
+        let path;
+        if (IS_MOBILE) {
+            path = await pickMedia("page-image");
+        } else {
+            path = await pickFile(["png", "jpg", "jpeg", "gif", "webp"]);
+        }
         if (path) {
             editor.chain().focus().setImage({ src: mediaSrc(path), rawPath: path }).run();
+        }
+    }, [editor]);
+
+    const insertVideo = useCallback(async () => {
+        if (!editor) return;
+        let path;
+        if (IS_MOBILE) {
+            path = await pickMedia("page-video");
+        } else {
+            path = await pickFile(["mp4", "m4v", "mov", "webm"]);
+        }
+        if (path) {
+            editor.chain().focus().setVideo({ src: mediaSrc(path), rawPath: path }).run();
         }
     }, [editor]);
 
@@ -513,7 +501,7 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
         const url = linkUrl.trim();
         if (!url) { closeLinkPrompt(); return; }
         const text = linkText.trim() || url;
-        const href = url.startsWith("http") ? url : `https://${url}`;
+        const href = toUrl(url);
         editor.chain().focus()
             .insertContent({ type: "text", marks: [{ type: "link", attrs: { href } }], text })
             .insertContent({ type: "text", text: " " })
@@ -529,7 +517,7 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
     const handleViewClick = useCallback((e) => {
         if (!editable) {
             const a = e.target.closest("a");
-            if (a?.href) { e.preventDefault(); openUrl(a.href); }
+            if (a?.href) { e.preventDefault(); openLink(a.href); }
         }
     }, [editable]);
 
@@ -555,13 +543,30 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
         ? editor.getAttributes("tableHeader")
         : editor.getAttributes("tableCell")).backgroundColor ?? null;
 
+    // On phones the table tools get their own row so they show the moment the caret enters a table
+    const tableTools = (
+        <>
+            <button className={`nb-tb-btn nb-tb-color-btn${fillPrompt ? " active" : ""}`} title="Cell fill"
+                onClick={() => { setColorPrompt(false); setFillPrompt((p) => !p); }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M19 11 11 3 3 11l8 8z" /><path d="M5 11h14" /><path d="M21 15s-2 2.4-2 3.6a2 2 0 0 0 4 0C23 17.4 21 15 21 15z" fill="currentColor" stroke="none" />
+                </svg><span className="nb-tb-color-chip" style={{ background: activeFill ?? "var(--t-surface)" }} />
+            </button>
+            <button className="nb-tb-btn" onClick={() => editor.chain().focus().addRowAfter().run()}>+Row</button>
+            <button className="nb-tb-btn" onClick={() => editor.chain().focus().deleteRow().run()}>-Row</button>
+            <button className="nb-tb-btn" onClick={() => editor.chain().focus().addColumnAfter().run()}>+Col</button>
+            <button className="nb-tb-btn" onClick={() => editor.chain().focus().deleteColumn().run()}>-Col</button>
+            <button className="nb-tb-btn" onClick={() => editor.chain().focus().deleteTable().run()}>✕ Table</button>
+        </>
+    );
+
     return (
         <div className="nb-editor-wrap">
             {editable && (
                 <div className="nb-toolstack">
                     {header}
                     {linkPrompt && (
-                        <div className="nb-inline-prompt">
+                        <div className={IS_MOBILE ? "nb-inline-prompt m-link-prompt" : "nb-inline-prompt"}>
                             <input type="text" autoFocus
                                 placeholder="Display text (optional)"
                                 value={linkText}
@@ -578,11 +583,59 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
                                     if (e.key === "Enter") confirmLink();
                                     if (e.key === "Escape") closeLinkPrompt();
                                 }} />
-                            <button className="nb-tb-btn" onClick={confirmLink}>Insert</button>
-                            <button className="nb-tb-btn" onClick={closeLinkPrompt}>Cancel</button>
+                            <button className="nb-tb-btn primary" onClick={confirmLink}>Insert</button>
+                            <button className={IS_MOBILE ? "nb-tb-btn" : "nb-tb-btn quiet"} onClick={closeLinkPrompt}>Cancel</button>
                         </div>
                     )}
-                    {/* Swatches on their own row, the toolbar would clip an anchored popover */}
+                    <div className={`nb-toolbar-wrap${tbScroll.l ? " scroll-l" : ""}${tbScroll.r ? " scroll-r" : ""}`}>
+                    <div className="nb-toolbar" ref={toolbarRef} onScroll={updateTbScroll} onWheel={handleTbWheel}>
+                        {!IS_MOBILE && <><AudioControls audioFile={audioFile} audio={audio} audioName={audioName} /><div className="nb-tb-sep" /></>}
+                        <button className={`nb-tb-btn${editor.isActive("bold") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleBold().run()}><b>B</b></button>
+                        <button className={`nb-tb-btn${editor.isActive("italic") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleItalic().run()}><i>I</i></button>
+                        <button className={`nb-tb-btn${editor.isActive("underline") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleUnderline().run()}><u>U</u></button>
+                        <button className={`nb-tb-btn${editor.isActive("strike") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleStrike().run()}><s>S</s></button>
+                        <button className={`nb-tb-btn${editor.isActive("highlight") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleHighlight().run()}><mark>H</mark></button>
+                        <div className="nb-tb-sep" />
+                        <span title="Font size" style={{ display: "inline-flex", flexShrink: 0 }}>
+                        <SelectMenu className="nb-tb-select" sheetTitle="Text size" floating searchThreshold={FONT_SIZES.length}
+                            value={activeFontSize}
+                            options={FONT_SIZES.map((s) => ({ value: s, label: String(s) }))}
+                            onChange={(v) => {
+                                if (v === DEFAULT_FONT_SIZE) editor.chain().focus().unsetFontSize().run();
+                                else editor.chain().focus().setFontSize(`${v}px`).run();
+                            }} />
+                        </span>
+                        <button className={`nb-tb-btn nb-tb-color-btn${colorPrompt ? " active" : ""}`} title="Font color"
+                            onClick={() => { setFillPrompt(false); setColorPrompt((p) => !p); }}>
+                            A<span className="nb-tb-color-chip" style={{ background: activeColor ?? "var(--t-text)" }} />
+                        </button>
+                        <div className="nb-tb-sep" />
+                        <button className={`nb-tb-btn nb-tb-align${editor.isActive({ textAlign: "left" }) ? " active" : ""}`} title="Align left" aria-label="Align left" onClick={() => editor.chain().focus().setTextAlign("left").run()}><AlignIcon side="left" /></button>
+                        <button className={`nb-tb-btn nb-tb-align${editor.isActive({ textAlign: "center" }) ? " active" : ""}`} title="Align center" aria-label="Align center" onClick={() => editor.chain().focus().setTextAlign("center").run()}><AlignIcon side="center" /></button>
+                        <button className={`nb-tb-btn nb-tb-align${editor.isActive({ textAlign: "right" }) ? " active" : ""}`} title="Align right" aria-label="Align right" onClick={() => editor.chain().focus().setTextAlign("right").run()}><AlignIcon side="right" /></button>
+                        <div className="nb-tb-sep" />
+                        <button className={`nb-tb-btn${editor.isActive("bulletList") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleBulletList().run()}>• List</button>
+                        <button className={`nb-tb-btn${editor.isActive("orderedList") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleOrderedList().run()}>1. List</button>
+                        <div className="nb-tb-sep" />
+                        <button className={`nb-tb-btn${editor.isActive("blockquote") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleBlockquote().run()}>❝</button>
+                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().setHorizontalRule().run()}>―</button>
+                        <div className="nb-tb-sep" />
+                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>⊞ Table</button>
+                        {inTable && !IS_MOBILE && tableTools}
+                        <div className="nb-tb-sep" />
+                        <button className="nb-tb-btn" onClick={insertImage}>Image</button>
+                        <button className="nb-tb-btn" onClick={insertVideo}>Video</button>
+                        <button className="nb-tb-btn" onClick={() => setLinkPrompt((p) => !p)}>Link</button>
+                        <div className="nb-tb-sep" />
+                        <button className="nb-tb-btn" onClick={insertRevealBlock}>Reveal</button>
+                        <div className="nb-tb-sep" />
+                        <button className="nb-tb-btn" disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}><Glyph c="↩" /></button>
+                        <button className="nb-tb-btn" disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}><Glyph c="↪" /></button>
+                    </div>
+                    </div>
+                    {IS_MOBILE && <div className="m-nb-audio"><AudioControls audioFile={audioFile} audio={audio} audioName={audioName} /></div>}
+                    {IS_MOBILE && inTable && <div className="nb-table-tools">{tableTools}</div>}
+                    {/* Swatches float under the toolbar so opening them doesn't push the page down */}
                     {colorPrompt && (
                         <div className="nb-inline-prompt nb-color-prompt">
                             {FONT_COLORS.map(({ label, value }) => (
@@ -609,62 +662,6 @@ export function PageEditor({ header, content, onChange, editable, audioFile, onA
                             <button className="nb-tb-btn quiet" onClick={() => setFillPrompt(false)}>Cancel</button>
                         </div>
                     )}
-                    <div className={`nb-toolbar-wrap${tbScroll.l ? " scroll-l" : ""}${tbScroll.r ? " scroll-r" : ""}`}>
-                    <div className="nb-toolbar" ref={toolbarRef} onScroll={updateTbScroll} onWheel={handleTbWheel}>
-                        <AudioControls audioFile={audioFile} audio={audio} />
-                        <div className="nb-tb-sep" />
-                        <button className={`nb-tb-btn${editor.isActive("bold") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleBold().run()}><b>B</b></button>
-                        <button className={`nb-tb-btn${editor.isActive("italic") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleItalic().run()}><i>I</i></button>
-                        <button className={`nb-tb-btn${editor.isActive("underline") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleUnderline().run()}><u>U</u></button>
-                        <button className={`nb-tb-btn${editor.isActive("strike") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleStrike().run()}><s>S</s></button>
-                        <button className={`nb-tb-btn${editor.isActive("highlight") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleHighlight().run()}><mark>H</mark></button>
-                        <div className="nb-tb-sep" />
-                        <select className="nb-tb-select" title="Font size"
-                            value={activeFontSize}
-                            onChange={(e) => {
-                                const v = Number(e.target.value);
-                                if (v === DEFAULT_FONT_SIZE) editor.chain().focus().unsetFontSize().run();
-                                else editor.chain().focus().setFontSize(`${v}px`).run();
-                            }}>
-                            {FONT_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-                        </select>
-                        <button className={`nb-tb-btn nb-tb-color-btn${colorPrompt ? " active" : ""}`} title="Font color"
-                            onClick={() => setColorPrompt((p) => !p)}>
-                            A<span className="nb-tb-color-chip" style={{ background: activeColor ?? "var(--t-text)" }} />
-                        </button>
-                        <div className="nb-tb-sep" />
-                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().setTextAlign("left").run()}>≡L</button>
-                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().setTextAlign("center").run()}>≡C</button>
-                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().setTextAlign("right").run()}>≡R</button>
-                        <div className="nb-tb-sep" />
-                        <button className={`nb-tb-btn${editor.isActive("bulletList") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleBulletList().run()}>• List</button>
-                        <button className={`nb-tb-btn${editor.isActive("orderedList") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleOrderedList().run()}>1. List</button>
-                        <div className="nb-tb-sep" />
-                        <button className={`nb-tb-btn${editor.isActive("blockquote") ? " active" : ""}`} onClick={() => editor.chain().focus().toggleBlockquote().run()}>❝</button>
-                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().setHorizontalRule().run()}>―</button>
-                        <div className="nb-tb-sep" />
-                        <button className="nb-tb-btn" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>⊞ Table</button>
-                        {inTable && <>
-                            <button className={`nb-tb-btn nb-tb-color-btn${fillPrompt ? " active" : ""}`} title="Cell fill"
-                                onClick={() => setFillPrompt((p) => !p)}>
-                                ▧<span className="nb-tb-color-chip" style={{ background: activeFill ?? "var(--t-surface)" }} />
-                            </button>
-                            <button className="nb-tb-btn" onClick={() => editor.chain().focus().addRowAfter().run()}>+Row</button>
-                            <button className="nb-tb-btn" onClick={() => editor.chain().focus().addColumnAfter().run()}>+Col</button>
-                            <button className="nb-tb-btn" onClick={() => editor.chain().focus().deleteRow().run()}>-Row</button>
-                            <button className="nb-tb-btn" onClick={() => editor.chain().focus().deleteColumn().run()}>-Col</button>
-                            <button className="nb-tb-btn" onClick={() => editor.chain().focus().deleteTable().run()}>✕ Table</button>
-                        </>}
-                        <div className="nb-tb-sep" />
-                        <button className="nb-tb-btn" onClick={insertImage}>Image</button>
-                        <button className="nb-tb-btn" onClick={() => setLinkPrompt((p) => !p)}>Link</button>
-                        <div className="nb-tb-sep" />
-                        <button className="nb-tb-btn" onClick={insertRevealBlock}>Reveal</button>
-                        <div className="nb-tb-sep" />
-                        <button className="nb-tb-btn" disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}>↩</button>
-                        <button className="nb-tb-btn" disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}>↪</button>
-                    </div>
-                    </div>
                 </div>
             )}
             <div className={`nb-editor-scroll${!editable ? " nb-view-content" : ""}`} onClick={handleViewClick}>
@@ -685,6 +682,11 @@ function CardCreatorPanel({ setToast }) {
     const [selectedCardId, setSelectedCardId] = useState(null);
     // Held here so the search survives opening a card and coming back
     const [searchQuery, setSearchQuery] = useState("");
+    useMobileBack(open, () => {
+        if (selectedCardId !== null) setSelectedCardId(null);
+        else if (mode !== "create") setMode("create");
+        else setOpen(false);
+    });
     const [scopeMain, setScopeMain] = useState(true);
     const [scopeSupport, setScopeSupport] = useState(true);
     // Dragged panel height, null means size to fit the form
@@ -706,26 +708,11 @@ function CardCreatorPanel({ setToast }) {
         if (!panel || !frame) return;
         const maxHeight = frame.getBoundingClientRect().height - 12;
         const startHeight = panel.offsetHeight;
-        const startY = e.clientY;
-        let moved = false;
-        dragMovedRef.current = false;
-
-        const heightAt = (ev) => Math.min(maxHeight, Math.max(CREATOR_MIN_PX, startHeight + (startY - ev.clientY)));
-        const onMove = (ev) => {
-            if (!moved && Math.abs(ev.clientY - startY) < 4) return;
-            moved = true;
-            dragMovedRef.current = true;
-            setResizing(true);
-            setCreatorHeight(heightAt(ev));
-        };
-        const onUp = () => {
-            document.removeEventListener("mousemove", onMove);
-            document.removeEventListener("mouseup", onUp);
-            setResizing(false);
-        };
-        document.addEventListener("mousemove", onMove);
-        document.addEventListener("mouseup", onUp);
-        e.preventDefault();
+        startHeightDrag(e, {
+            startHeight, min: CREATOR_MIN_PX, max: maxHeight, movedRef: dragMovedRef,
+            onMove: (h) => { setResizing(true); setCreatorHeight(h); },
+            onEnd: () => setResizing(false),
+        });
     };
 
     const toggle = () => {
@@ -743,10 +730,11 @@ function CardCreatorPanel({ setToast }) {
         const toggleBar = panel?.querySelector(".nb-card-toggle");
         const view = panel?.querySelector(".nb-cc-view");
         const header = panel?.querySelector(".nb-cc-header");
+        const fields = panel?.querySelector(".dk-new-card-fields");
         if (!panel || !toggleBar || !view) return;
         const frame = panel.offsetParent;
         const maxHeight = frame ? frame.getBoundingClientRect().height - 12 : Infinity;
-        const natural = toggleBar.offsetHeight + (header?.offsetHeight ?? 0) + view.scrollHeight;
+        const natural = toggleBar.offsetHeight + (header?.offsetHeight ?? 0) + view.scrollHeight + (fields ? fields.scrollHeight - fields.clientHeight : 0);
         setCreatorHeight(Math.min(natural, maxHeight));
     }, [open, creatorHeight]);
 
@@ -763,8 +751,12 @@ function CardCreatorPanel({ setToast }) {
 
     useEffect(() => {
         setSelectedCardId(null);
-        if (!deckId) { setCards([]); return; }
-        loggedInvoke("get_cards", { deckId }).then(setCards).catch(e => logError("catch", e));
+        setCards([]);
+        if (!deckId) return;
+        // A slow deck's answer must not land on the one picked after it
+        let live = true;
+        loggedInvoke("get_cards", { deckId }).then((c) => { if (live) setCards(c); }).catch(e => logError("catch", e));
+        return () => { live = false; };
     }, [deckId]);
 
     const selectedDeck = decks.find((d) => d.id === deckId) ?? null;
@@ -773,15 +765,15 @@ function CardCreatorPanel({ setToast }) {
     const onCardSaved = async (updated) => {
         const old = cards.find((c) => c.id === updated.id);
         if (old?.is_paused !== updated.is_paused) {
-            const fresh = await loggedInvoke("get_cards", { deckId });
-            setCards(fresh);
+            try { setCards(await loggedInvoke("get_cards", { deckId })); }
+            catch (e) { logError("get_cards", e); setCards((prev) => prev.map((c) => c.id === updated.id ? updated : c)); }
         } else {
             setCards((prev) => prev.map((c) => c.id === updated.id ? updated : c));
         }
     };
     const onCardDeleted = async () => {
-        const fresh = await loggedInvoke("get_cards", { deckId });
-        setCards(fresh);
+        try { setCards(await loggedInvoke("get_cards", { deckId })); }
+        catch (e) { logError("get_cards", e); }
         setSelectedCardId(null);
     };
     const onCardRescheduled = (updated) => setCards((prev) => prev.map((c) => c.id === updated.id ? updated : c));
@@ -795,7 +787,7 @@ function CardCreatorPanel({ setToast }) {
         <div className="nb-cc-deck">
             <label>Deck</label>
             <SelectMenu value={deckId} onChange={(v) => setDeckId(v)}
-                placeholder="Select a deck…"
+                placeholder="Select a deck..."
                 emptyHint="No decks yet"
                 options={decks.map((d) => ({ value: d.id, label: d.name }))} />
         </div>
@@ -811,7 +803,7 @@ function CardCreatorPanel({ setToast }) {
     // An open card swaps Create for Back so leaving it never needs a scroll to the top
     const modeButton = mode === "create"
         ? { icon: searchGlass, label: "Search", onClick: () => {
-            if (!deckId) { setToast("Please select a deck.", "warn"); return; }
+            if (!deckId) { setToast("Select a deck.", "warn"); return; }
             setMode("search");
         } }
         : selectedCard
@@ -826,7 +818,7 @@ function CardCreatorPanel({ setToast }) {
         >
             <div className="nb-card-toggle" onMouseDown={startDrag} onClick={toggle}>
                 <span style={{ fontSize: 13, fontWeight: 700 }}>Create a card</span>
-                <span className="t-caret">{open ? "▾" : "▸"}</span>
+                <span className="t-caret"><Caret open={open} /></span>
             </div>
             {/* Kept mounted while closed so in-progress input survives toggling */}
             <div className="nb-card-body">
@@ -836,7 +828,7 @@ function CardCreatorPanel({ setToast }) {
                     </button>
                     {deckSelector}
                 </div>
-                <div className="nb-cc-view" ref={viewRef}>
+                <div className={!IS_MOBILE && mode === "create" ? "nb-cc-view nb-cc-view--form" : "nb-cc-view"} ref={viewRef}>
                     {/* Kept mounted under search so a half-filled create form survives the switch */}
                     <div style={{ display: mode === "create" ? "contents" : "none" }}>
                         <NewCardForm
@@ -878,7 +870,7 @@ function CardCreatorPanel({ setToast }) {
 
 // Editable page wrapper
 
-function EditablePageEditor({ header, initialContent, initialAudioFile, onSave, onAudioChange, onDraft }) {
+function EditablePageEditor({ header, initialContent, initialAudioFile, onSave, onAudioChange, onDraft, audioName, recorderRef, onRecordError }) {
     const [contentJson, setContentJson] = useState(initialContent ?? null);
 
     useEffect(() => {
@@ -895,6 +887,9 @@ function EditablePageEditor({ header, initialContent, initialAudioFile, onSave, 
             editable={true}
             audioFile={initialAudioFile}
             onAudioChange={onAudioChange}
+            audioName={audioName}
+            recorderRef={recorderRef}
+            onRecordError={onRecordError}
         />
     );
 }
@@ -913,6 +908,7 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
     const [awaitingInitial, setAwaitingInitial] = useState(!!initialPageId);
     const [editing, setEditing] = useState(false);
     const [showSearch, setShowSearch] = useState(false);
+    useMobileBack(showSearch, () => setShowSearch(false));
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
     const [today,  setToday] = useState(null);
@@ -922,28 +918,42 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
     const [editContent, setEditContent] = useState(null);
     const [editAudioFile, setEditAudioFile] = useState(null);
     const liveContentRef = useRef(null);
+    const recorderRef = useRef(null);
     const editingRef = useRef(false);
     const exitRef = useRef(() => {});
 
     useEffect(() => {
         loadPages();
         loggedInvoke("get_current_date").then(setToday).catch(e => logError("catch", e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadPages reads only notebook.id
     }, [notebook.id]);
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new page starts once when the notebook opens
     useEffect(() => { if (startNewOnOpen) startNew(); }, []);
 
     // Leaving the notebook by any route saves an open edit, matching the Back button
-    useEffect(() => () => exitRef.current(), []);
+    // Deferred so React's dev remount, which revives the view at once, doesn't cancel a new page
+    const mountedRef = useRef(false);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+            setTimeout(() => { if (!mountedRef.current) exitRef.current(); });
+        };
+    }, []);
 
     // Opened from a tagged todo, land on that page once the list loads. A page since deleted
     // just isn't found, so it stays on the first, which is the wanted fallback
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pages unmount on tab change, so the handed-in page is read once
     useEffect(() => { if (initialPageId) setPendingPageId(initialPageId); }, []);
 
+    const [failed, setFailed] = useState(false);
     async function loadPages() {
         try {
             const pages = await loggedInvoke("get_pages", { notebookId: notebook.id });
             setAllPages(pages);
-        } catch (e) { logError("catch", e); setToast("Failed to load pages.", "error"); }
+            setFailed(false);
+        } catch (e) { logError("catch", e); setFailed(true); }
     }
 
     const filteredPages = useMemo(() => {
@@ -998,8 +1008,24 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
         setIsNew(true); setEditing(true);
     }
 
-    async function savePage(contentJson, isAutosave = false) {
-        const title = editTitle.trim() || "Untitled";
+    // A recording still running at Save or Back is stopped and kept with the page
+    async function finishRecording() {
+        const path = await recorderRef.current?.finish();
+        if (path) setEditAudioFile(path);
+        return path || editAudioFile;
+    }
+
+    // Leaving the page saves it too, so a save already under way is joined instead of run twice
+    const savingRef = useRef(null);
+    const storePage = (...args) => {
+        savingRef.current ??= writePage(...args).finally(() => { savingRef.current = null; });
+        return savingRef.current;
+    };
+    const savePage = (contentJson) => once(() => storePage(contentJson));
+
+    const writePage = async (contentJson, isAutosave = false, finishedAudio) => {
+        const editAudioFile = finishedAudio !== undefined ? finishedAudio : await finishRecording();
+        const title = cleanName(editTitle) || "Untitled";
         const contentStr = JSON.stringify(rewriteContentForSave(contentJson));
         try {
             if (isNew) {
@@ -1017,7 +1043,8 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                 setQuery(""); setDateFrom(""); setDateTo(""); setPendingPageId(newPage.id);
                 if (!isAutosave) setToast("Page created.");
             } else {
-                await loggedInvoke("update_page", {
+                // The stored page comes back, since a picked picture now points at Toast's own copy
+                const saved = await loggedInvoke("update_page", {
                     page: {
                         ...currentPage,
                         title,
@@ -1027,9 +1054,7 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                     }
                 });
                 setAllPages((prev) => prev.map((p) =>
-                    p.id === currentPage.id
-                        ? { ...currentPage, title, description: editDesc.trim() || null, content: contentStr, audio_file: editAudioFile }
-                        : p
+                    p.id === saved.id ? saved : p
                 ));
                 // Follow the page if a retitle moved it within the current filter
                 setPendingPageId(currentPage.id);
@@ -1037,29 +1062,30 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
             }
             editingRef.current = false;
             setEditing(false); setIsNew(false);
-            // Recordings replaced mid-edit stay on disk until now, and the database is
-            // authoritative so orphans are safe to sweep
-            loggedInvoke("cleanup_orphaned_media").catch(e => logError("cleanup_orphaned_media", e));
             return true;
-        } catch (e) { logError("catch", e); setToast("Failed to save page.", "error"); return false; }
-    }
+        } catch (e) { logError("catch", e); setToast("Couldn't save that page.", "error"); return false; }
+    };
 
     // Back autosaves, and an entirely empty untitled page is discarded instead of saved
-    async function handleBack(navigate) {
+    async function leavePage(navigate) {
         if (editingRef.current) {
             const draft = liveContentRef.current;
-            const hasContent = !isContentEmpty(draft) || editDesc.trim() || editAudioFile;
+            const audioFile = await finishRecording();
+            const hasContent = !isContentEmpty(draft) || editDesc.trim() || audioFile;
             if (!editTitle.trim() && !hasContent) {
                 await onCancel();
-            } else if (!(await savePage(draft, true))) {
-                return;
+            } else if (!(await storePage(draft, true, audioFile))) {
+                return false;
             }
         }
         navigate();
+        return true;
     }
-    exitRef.current = () => handleBack(() => {});
+    const handleBack = (navigate) => once(() => leavePage(navigate));
+    exitRef.current = () => leavePage(() => {});
+    useMobileBack(true, () => handleBack(returnTo ? onReturnToOrigin : onBack));
 
-    async function deletePage() {
+    const deletePage = () => once(async () => {
         if (!currentPage) return;
         try {
             await loggedInvoke("delete_page", { id: currentPage.id });
@@ -1068,8 +1094,8 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
             // now the page that followed it
             setPageIndex((prev) => Math.max(0, prev - 1));
             setToast("Page deleted.");
-        } catch (e) { logError("catch", e); setToast("Failed to delete page.", "error"); }
-    }
+        } catch (e) { logError("catch", e); setToast("Couldn't delete that page.", "error"); }
+    });
 
     function getDisplayContent(page) {
         try { return rewriteContentForDisplay(JSON.parse(page.content)); }
@@ -1086,42 +1112,33 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
         } catch { return dateStr; }
     }
 
+    useEffect(() => registerSaver(() => exitRef.current()), []);
+
     async function onCancel() {
         editingRef.current = false;
         setEditing(false);
         setIsNew(false);
-        await loggedInvoke("cleanup_orphaned_media");
     }
 
     return (
         <div className="nb-pages-root">
-            <div className="detail-title-band detail-title-band--notebook">
-                {returnTo ? (
-                    <button className="quiet" onClick={() => handleBack(onReturnToOrigin)}>← Back to {returnTo.label}</button>
-                ) : (
-                    <button className="quiet" onClick={() => handleBack(onBack)}>← Back</button>
-                )}
-                <div className="detail-title detail-title--notebook">{notebook.name}</div>
-                <span className="hdr-context">{allPages.length.toLocaleString()} page{allPages.length !== 1 ? "s" : ""}</span>
-                {!editing && allPages.length > 1 && (
-                    <button onClick={() => setShowSearch(s => !s)}>
-                        <svg className="nb-search-glass" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                            <circle cx="10.5" cy="10.5" r="7" />
-                            <line x1="15.5" y1="15.5" x2="21" y2="21" />
-                        </svg>
-                        Search
-                    </button>
-                )}
-                {!editing && <button onClick={startNew}>+ New Page</button>}
-            </div>
+            {returnTo ? (
+                <NavBack onClick={() => handleBack(onReturnToOrigin)} title={notebook.name} to={returnTo.menu} />
+            ) : (
+                <NavBack onClick={() => handleBack(onBack)} title={notebook.name} to="notebooks" />
+            )}
+            <NavActions
+                stats={!editing ? [`${allPages.length.toLocaleString()} page${allPages.length !== 1 ? "s" : ""}`] : null}
+                buttons={[!editing && allPages.length > 1 && { label: showSearch ? "Hide Search" : "Search", icon: NAV_ICONS.search, onClick: () => setShowSearch(s => !s) }]}
+                create={!editing ? { label: "New Page", onClick: startNew } : null} />
 
             {!editing && showSearch && allPages.length > 1 && (
                 <div className="nb-search">
-                    <input type="text" placeholder="Search pages by title or description…" value={query}
+                    <input type={IS_MOBILE ? "search" : "text"} placeholder="Search pages by title or description..." value={query}
                         onChange={(e) => { setQuery(e.target.value); }} />
                     {today && (
                         <div className="nb-date-filter">
-                            <span>Created:</span>
+                            <span>{IS_MOBILE ? "Created" : "Created:"}</span>
                             <input type="date" value={dateFrom} max={dateTo || today} onChange={e => setDateFrom(e.target.value)} />
                             <span className="nb-date-dash">-</span>
                             <input type="date" value={dateTo} min={dateFrom || undefined} max={today} onChange={e => setDateTo(e.target.value)} />
@@ -1140,10 +1157,10 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                                     header={
                                         <div className="nb-page-meta">
                                             <div className="nb-page-meta-edit">
-                                                <input className="nb-page-title-input" placeholder="Title…" value={editTitle} onChange={(e) => setEditTitle(e.target.value)}
-                                                    onKeyDown={(e) => { if (e.key === "Enter") window.dispatchEvent(new CustomEvent("nb-save-request")); if (e.key === "Escape") onCancel(); }} />
-                                                <input className="nb-page-desc-input" placeholder="Description (optional)…" value={editDesc} onChange={(e) => setEditDesc(e.target.value)}
-                                                    onKeyDown={(e) => { if (e.key === "Enter") window.dispatchEvent(new CustomEvent("nb-save-request")); if (e.key === "Escape") onCancel(); }} />
+                                                <input maxLength={NAME_MAX} className="nb-page-title-input" placeholder="Title..." value={editTitle} onChange={(e) => setEditTitle(e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === "Enter") window.dispatchEvent(new CustomEvent("nb-save-request")); }} />
+                                                <input className="nb-page-desc-input" placeholder="Description (optional)..." value={editDesc} onChange={(e) => setEditDesc(e.target.value)}
+                                                    onKeyDown={(e) => { if (e.key === "Enter") window.dispatchEvent(new CustomEvent("nb-save-request")); }} />
                                                 <button className="primary" onClick={() => window.dispatchEvent(new CustomEvent("nb-save-request"))}>Save</button>
                                                 <button onClick={onCancel}>Cancel</button>
                                             </div>
@@ -1152,9 +1169,12 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                                     }
                                     initialContent={editContent}
                                     initialAudioFile={editAudioFile}
+                                    audioName={editTitle}
                                     onSave={savePage}
                                     onAudioChange={setEditAudioFile}
                                     onDraft={(json) => { liveContentRef.current = json; }}
+                                    recorderRef={recorderRef}
+                                    onRecordError={(msg) => setToast(msg, "error")}
                                 />
                             </div>
                             <CardCreatorPanel setToast={setToast} />
@@ -1162,8 +1182,10 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                     </>
                 ) : (
                     <>
-                        {awaitingInitial ? null : allPages.length === 0 ? (
-                            <div className="nb-page-empty">No pages yet, create one above!</div>
+                        {awaitingInitial ? null : failed ? (
+                            <div className={IS_MOBILE ? "m-empty-wrap" : "nb-page-empty"}><LoadFailed what="pages" onRetry={() => once(loadPages)} /></div>
+                        ) : allPages.length === 0 ? (
+                            <div className={IS_MOBILE ? "m-empty-wrap" : "nb-page-empty"}><EmptyState title="No pages yet">Press <AddGlyph family="notebooks" /> at the top right to write one.</EmptyState></div>
                         ) : filteredPages.length === 0 ? (
                             <div className="nb-no-match">No pages match your filters.</div>
                         ) : currentPage ? (
@@ -1174,8 +1196,17 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                                             <span className="nb-page-date">Created {formatDate(currentPage.created_date)}</span>
                                         )}
                                         <span className="nb-page-actions">
-                                            <button onClick={() => startEdit(currentPage)}>Edit</button>
-                                            <ConfirmDelete onConfirm={deletePage} />
+                                            {IS_MOBILE ? (
+                                                <CardMenu tone="notebook" title={currentPage.title || "Untitled page"} items={[
+                                                    { label: "Edit", onClick: () => startEdit(currentPage) },
+                                                    { label: "Delete", danger: true, confirm: pageAsk(currentPage), onClick: deletePage },
+                                                ]} />
+                                            ) : (
+                                                <>
+                                                    <button onClick={() => startEdit(currentPage)}>Edit</button>
+                                                    <ConfirmDelete name={currentPage.title || "Untitled page"} ask={pageAsk(currentPage)} onConfirm={deletePage} />
+                                                </>
+                                            )}
                                         </span>
                                     </div>
                                     <div className="nb-page-heading">
@@ -1187,11 +1218,13 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                                     <hr className="nb-page-divider" />
                                     {currentPage.audio_file && (
                                         <div className="nb-page-audio">
-                                            <AudioPlayer path={currentPage.audio_file} buttonClassName="audio-btn sm" seekable style={{ width: "100%", justifyContent: "flex-start" }} />
+                                            <AudioPlayer key={currentPage.audio_file} path={currentPage.audio_file} buttonClassName="audio-btn sm" seekable style={{ flex: 1, minWidth: 0, justifyContent: "flex-start" }} />
+                                            {!IS_MOBILE && <button className="nb-tb-btn" onClick={() => downloadAudio(currentPage.audio_file, currentPage.title)}>Download</button>}
                                         </div>
                                     )}
                                 </div>
                                 <PageEditor
+                                    key={currentPage.id}
                                     content={getDisplayContent(currentPage)}
                                     onChange={() => {}}
                                     editable={false}
@@ -1264,6 +1297,7 @@ export default function Notebooks({ setToast, initialNotebook, initialPageId, on
 
     useEffect(() => {
         if (initialNotebook) onClearInitial?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pages unmount on tab change, so the handed-in notebook is cleared once
     }, []);
 
     return (

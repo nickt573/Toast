@@ -37,7 +37,7 @@ export function rewriteContentForDisplay(json) {
 
     if (node.type === "heading") node = migrateHeading(node);
 
-    if (node.type === "image" && node.attrs) {
+    if ((node.type === "image" || node.type === "video") && node.attrs) {
         const raw = node.attrs.rawPath || node.attrs.src;
         node.attrs = { ...node.attrs, src: mediaSrc(raw), rawPath: raw };
     }
@@ -53,7 +53,7 @@ export function rewriteContentForSave(json) {
     if (!json || typeof json !== "object") return json;
     const node = { ...json };
 
-    if (node.type === "image" && node.attrs) {
+    if ((node.type === "image" || node.type === "video") && node.attrs) {
         const raw = node.attrs.rawPath || node.attrs.src;
         node.attrs = { ...node.attrs, src: raw };
     }
