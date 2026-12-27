@@ -8,6 +8,7 @@ pub mod keep_awake;
 pub mod manage_audio;
 pub mod manage_img;
 pub mod media_permissions;
+pub mod page_draft;
 pub mod paths;
 pub mod save_audio;
 pub mod save_img;

@@ -1112,9 +1112,44 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
         } catch { return dateStr; }
     }
 
-    useEffect(() => registerSaver(() => exitRef.current()), []);
+    // What is being written is kept on disk as it changes, so a page survives Toast ending.
+    // The saved page itself stays untouched until Save or leaving, so Cancel just drops the draft
+    const draftTimer = useRef(null);
+    const storeDraft = () => {
+        clearTimeout(draftTimer.current);
+        if (!editingRef.current) return;
+        const content = liveContentRef.current;
+        if (isContentEmpty(content) && !editTitle.trim() && !editDesc.trim() && !editAudioFile) return;
+        loggedInvoke("save_page_draft", { draft: {
+            page_id: isNew ? null : currentPage?.id ?? null,
+            group_id: notebook.id,
+            title: cleanName(editTitle) || "Untitled",
+            description: editDesc.trim() || null,
+            content: JSON.stringify(rewriteContentForSave(content ?? { type: "doc", content: [] })),
+            audio_file: editAudioFile,
+        } }).catch(e => logError("save_page_draft", e));
+    };
+    const storeDraftRef = useRef(storeDraft);
+    storeDraftRef.current = storeDraft;
+    const draftSoon = () => {
+        clearTimeout(draftTimer.current);
+        draftTimer.current = setTimeout(() => storeDraftRef.current(), 1200);
+    };
+    useEffect(() => { if (editing) draftSoon(); }, [editing, editTitle, editDesc, editAudioFile]);
+    useEffect(() => {
+        const onHide = () => { if (document.hidden) storeDraftRef.current(); };
+        document.addEventListener("visibilitychange", onHide);
+        const unregister = registerSaver(() => exitRef.current());
+        return () => {
+            clearTimeout(draftTimer.current);
+            document.removeEventListener("visibilitychange", onHide);
+            unregister();
+        };
+    }, []);
 
     async function onCancel() {
+        clearTimeout(draftTimer.current);
+        loggedInvoke("clear_page_draft").catch(e => logError("clear_page_draft", e));
         editingRef.current = false;
         setEditing(false);
         setIsNew(false);
@@ -1172,7 +1207,7 @@ function PageView({ setToast, notebook, onBack, returnTo, onReturnToOrigin, star
                                     audioName={editTitle}
                                     onSave={savePage}
                                     onAudioChange={setEditAudioFile}
-                                    onDraft={(json) => { liveContentRef.current = json; }}
+                                    onDraft={(json) => { liveContentRef.current = json; draftSoon(); }}
                                     recorderRef={recorderRef}
                                     onRecordError={(msg) => setToast(msg, "error")}
                                 />

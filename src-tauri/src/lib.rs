@@ -31,7 +31,8 @@ pub fn lock_db(conn: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
     conn.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Whether the database is open, trying once more when it wasn't
+/// Whether the database is open, trying once more when it wasn't. Runs before every page load, so a page
+/// draft is also saved when a phone ended only the page and the app itself never closed
 #[tauri::command]
 fn open_data(state: tauri::State<AppState>) -> bool {
     let mut conn = state.db();
@@ -41,7 +42,11 @@ fn open_data(state: tauri::State<AppState>) -> bool {
             state.is_open.store(true, Ordering::Relaxed);
         }
     }
-    state.is_open.load(Ordering::Relaxed)
+    let is_open = state.is_open.load(Ordering::Relaxed);
+    if is_open {
+        app_utils::page_draft::restore(&conn, &state.app_dir);
+    }
+    is_open
 }
 
 /// Turns a panicking command into a rejected call, since an unwind into the webview ends the app
@@ -231,6 +236,8 @@ pub fn run() {
             commands::pages::create_page,
             commands::pages::get_pages,
             commands::pages::update_page,
+            commands::pages::save_page_draft,
+            commands::pages::clear_page_draft,
             commands::pages::delete_page,
             commands::pages::read_audio_b64,
             commands::pages::export_page_audio,
