@@ -1,0 +1,137 @@
+.t-mobile .app-shell {
+  padding-left: var(--sa-left);
+  padding-right: var(--sa-right);
+}
+
+.t-mobile .m-topbar {
+  height: auto;
+  min-height: calc(var(--t-nav-h) + var(--sa-top));
+  padding: var(--sa-top) var(--t-page-pad) 0;
+  box-sizing: border-box;
+}
+.t-mobile .m-topbar .app-nav-logo { width: 36px; height: 36px; margin-right: 8px; }
+.t-mobile .m-topbar .app-nav-side--left { flex: 1 1 auto; }
+.t-mobile .m-topbar .app-nav-side--right { flex: 0 0 auto; gap: 0; padding-left: 8px; }
+.t-mobile .m-topbar .app-nav-title-slot { min-width: 0; overflow: hidden; padding-right: 0; }
+.t-mobile .m-topbar .app-nav-title-text { font-size: 16px; }
+/* Drill-in names keep to one line. */
+.t-mobile .m-topbar .app-nav-title-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.t-mobile .m-topbar .app-nav-actions { gap: 10px; }
+.t-mobile .m-topbar .app-nav-title-slot:empty { display: none; }
+.t-mobile .m-root-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--t-font-head);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--t-nav-fg);
+}
+.t-mobile .app-nav-title-slot:not(:empty) + .m-root-title,
+.t-mobile .app-nav-slot:not(:empty) ~ .m-root-title { display: none; }
+
+/* Tab bar: icon over label, the current tab marked by a filled tile behind its icon,
+   all kept inside the bar's padding so rounded screen corners never clip it. */
+.t-mobile .m-tabbar {
+  height: auto;
+  padding: 6px 8px max(var(--sa-bottom), 10px);
+  align-items: stretch;
+  box-shadow: 0 -1px 0 rgba(255,255,255,0.04), 0 -2px 0 rgba(0,0,0,0.14);
+}
+.t-mobile.t-kb-open .m-tabbar,
+.t-mobile.t-focus .m-tabbar { display: none; }
+
+.t-mobile .app-nav-tab,
+.t-mobile .app-nav-tab:hover,
+.t-mobile .app-nav-tab.active,
+.t-mobile .app-nav-tab.active:hover {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  flex-direction: column;
+  gap: 3px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--t-nav-dim);
+}
+.t-mobile .m-tab-ind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 30px;
+  border-radius: 10px;
+  transition: background var(--t-ease);
+}
+.t-mobile .m-tab-ico { display: block; }
+.t-mobile .app-nav-tab.active { color: var(--t-nav-fg); }
+.t-mobile .app-nav-tab.active .m-tab-ind { background: var(--tab-fill); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+.t-mobile .app-nav-tab-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+}
+.t-mobile .app-nav-tab.active .app-nav-tab-label { font-weight: 700; }
+.t-mobile .app-nav--touring .app-nav-tab.active:not(.help-spot) .m-tab-ind { background: none; color: inherit; box-shadow: none; }
+.t-mobile .app-nav-tab.help-spot { background: none; box-shadow: none; color: var(--t-nav-fg); }
+.t-mobile .app-nav-tab.help-spot .m-tab-ind { background: var(--tab-fill); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+
+.t-mobile .toast {
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--t-tabbar-h) + var(--sa-bottom) + 12px);
+  text-align: center;
+  font-size: 13px;
+}
+.t-mobile.t-kb-open .toast,
+.t-mobile.t-focus .toast { bottom: calc(var(--sa-bottom) + 12px); }
+/* The keyboard covers the page, so messages sit above it, and above an open form's Save and Cancel. */
+.t-mobile.t-kb-open .toast { bottom: calc(max(var(--kb, 0px), var(--sa-bottom)) + 12px); }
+.t-mobile.t-kb-open:has(.m-sheet, .hp-overlay) .toast { bottom: calc(max(var(--kb, 0px), var(--sa-bottom)) + 70px); }
+
+.t-mobile .busy-overlay { padding: 0 16px; }
+
+.t-mobile .howto-overlay { bottom: 0; }
+.t-mobile .howto-card {
+  top: auto;
+  bottom: calc(var(--t-tabbar-h) + var(--sa-bottom) + 14px);
+  left: 12px;
+  right: 12px;
+  width: auto;
+  max-width: none;
+  transform: none;
+  max-height: calc(100% - var(--t-tabbar-h) - var(--sa-bottom) - var(--sa-top) - 40px);
+  overflow-y: auto;
+}
+
+.t-mobile .app-timer-bar {
+  position: static;
+  flex-shrink: 0;
+  padding: 6px var(--t-page-pad);
+  border-radius: 0;
+  box-shadow: 0 1px 0 var(--t-border-2);
+}
+.t-mobile .app-timer-bar .st-find-grip,
+.t-mobile .app-timer-plan-cell { display: none; }
+.t-mobile .app-timer-body { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.t-mobile .app-timer-btns { display: contents; }
+.t-mobile .app-timer-plan {
+  order: 0;
+  position: static;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  transform: none;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.t-mobile .app-timer-display { order: 1; font-size: 15px; flex-shrink: 0; min-width: max-content; }
+.t-mobile .app-timer-bar .hp-timer-btn { order: 2; width: auto; padding: 0 12px !important; }
+.t-mobile #root button.app-timer-arrow { order: 3; width: 28px; height: 28px; font-size: 16px; }

@@ -1,0 +1,62 @@
+.t-mobile .togo-header { --hdr-btn: color-mix(in srgb, var(--t-silver) 72%, #23292c); }
+.t-mobile .togo-body { padding-top: 14px; }
+
+.t-mobile .togo-recents li {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "label meta forget" "id id pull";
+  gap: 8px 10px;
+}
+.t-mobile .togo-recents li > :is(.togo-label, .togo-label-input) { grid-area: label; }
+.t-mobile .togo-recents li > :nth-child(2) { grid-area: id; min-width: 0; }
+.t-mobile .togo-recents .togo-meta { grid-area: meta; text-align: right; }
+.t-mobile .togo-recents li > .togo-btn-sm { grid-area: pull; }
+.t-mobile .togo-recents li > .togo-icon-btn { grid-area: forget; }
+.t-mobile .togo-recents li > .togo-icon-btn { justify-self: end; }
+
+.t-mobile :is(.togo-id > button:not(.togo-icon-btn), .togo-recents li > .togo-btn-sm) { height: var(--m-action-h); padding: 0 16px; font-size: var(--m-inline-fs); }
+.t-mobile :is(.togo-id-value, .togo-input) { height: var(--m-action-h); box-sizing: border-box; }
+.t-mobile .togo-recents li > button.togo-label { padding-left: 0; padding-right: 0; border-width: 1px 0; }
+
+/* One button column so Push, Pull and every Recent Pull share a right edge. */
+.t-mobile :is(.togo-id > :is(button.primary, button.danger), .togo-recents li > .togo-btn-sm) { width: 72px; padding: 0; }
+.t-mobile .togo-recents li {
+  grid-template-columns: minmax(0, 1fr) auto 46px 20px;
+  grid-template-areas: "label meta meta forget" "id id pull pull";
+  gap: 8px 6px;
+}
+.t-mobile .togo-id-value.masked { overflow: hidden; text-overflow: ellipsis; }
+.t-mobile button.togo-icon-btn { position: relative; }
+.t-mobile button.togo-icon-btn::before { content: ""; position: absolute; inset: -6px; }
+.t-mobile .togo-recents .togo-id > .togo-icon-btn { width: 29px; }
+
+/* Each saved ID is its own block: name, age and forget on top, the ID and its Pull under them. */
+.t-mobile .togo-recents { display: flex; flex-direction: column; gap: 10px; }
+.t-mobile .togo-recents li { padding: 10px 12px 12px; border: none; border-radius: 10px; background: var(--t-panel-fill); }
+.t-mobile .togo-recents li + li { border-top: none; margin-top: 0; }
+.t-mobile .togo-recents li > .togo-icon-btn { width: 28px; height: 28px; font-size: 18px; justify-self: end; }
+.t-mobile .togo-recents li { grid-template-columns: minmax(0, 1fr) auto 46px 28px; }
+/* A revealed ID wraps inside its own box instead of running into the buttons. */
+.t-mobile .togo-id-value:not(.masked) { height: auto; min-height: var(--m-action-h); white-space: normal; overflow-wrap: anywhere; line-height: 1.35; padding-top: 9px; padding-bottom: 9px; }
+/* A saved ID's Pull and × end on the block's own right edge. */
+.t-mobile .togo-recents li > .togo-btn-sm { justify-self: end; }
+.t-mobile .togo-recents li { grid-template-columns: minmax(0, 1fr) auto 38px 28px; padding: 10px 12px 12px; }
+.t-mobile .togo-recents li > .togo-icon-btn { margin-right: -6px; }
+
+/* Saved IDs are plain ruled rows: name and forget, the ID and Pull, then its age. */
+.t-mobile .togo-recents { gap: 0; }
+.t-mobile .togo-recents li { grid-template-columns: minmax(0, 1fr) 28px 38px; grid-template-areas: "label label forget" "id pull pull" "meta meta meta"; gap: 8px 6px; padding: 12px 0; background: none; border-radius: 0; }
+.t-mobile .togo-recents li + li { border-top: 1px solid var(--t-border-2); }
+.t-mobile .togo-recents li > .togo-icon-btn { margin-right: 0; }
+.t-mobile .togo-recents .togo-meta { text-align: left; font-size: 13px; }
+.t-mobile .togo-recents li > button.togo-label { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.t-mobile .togo-recents .togo-meta::first-letter { text-transform: uppercase; }
+/* The saved list sits on the card's own padding, like Push and Pull. */
+.t-mobile .togo-recents li:first-child { padding-top: 2px; }
+.t-mobile .togo-recents li:last-child { padding-bottom: 0; }
+
+/* Renaming: the name takes the whole row, with Save and Cancel as equal halves where the ID and Pull were. */
+.t-mobile .togo-recents li > .togo-label-input { grid-area: 1 / 1 / 2 / -1; }
+/* Scrolling the field above the keyboard brings Save and Cancel with it. */
+.t-mobile .togo-label-input { scroll-margin-bottom: 60px; }
+.t-mobile .togo-recents li > .m-togo-rename { grid-area: 2 / 1 / 3 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.t-mobile .m-togo-rename > button { height: var(--m-action-h); padding: 0; justify-content: center; }

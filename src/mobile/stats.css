@@ -1,0 +1,335 @@
+.t-mobile .st-body { padding-top: 14px; }
+
+/* Six square tiles in a 3 by 2 grid; Avg. Daily Time rides in the time tile on phones. */
+.t-mobile .st-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.t-mobile .st-metric { grid-column: auto; aspect-ratio: auto; height: 86px; min-height: 0; padding: 0 6px; grid-template-rows: 1fr auto 1fr; }
+.t-mobile .st-metric-value { font-size: min(24px, 6.4vw); white-space: nowrap; margin-bottom: 5px; }
+.t-mobile .st-metric-label { font-size: 12px; white-space: nowrap; }
+.t-mobile .st-metric-dots { align-self: start; padding-top: 7px; }
+
+.t-mobile .st-table col:nth-child(1),
+.t-mobile .st-table col:nth-child(2),
+.t-mobile .st-table col:nth-child(3) { width: 44px; }
+.t-mobile .st-table col:nth-child(4) { width: auto; }
+.t-mobile .st-table col:nth-child(5) { width: 0; }
+.t-mobile .st-table col:nth-child(6) { width: 74px; }
+.t-mobile .st-table col:nth-child(7) { width: 66px; }
+.t-mobile .st-table :is(th, td) { padding-left: 3px; padding-right: 3px; }
+.t-mobile .st-table :is(th, td):nth-child(5) { padding: 0; }
+.t-mobile .st-table :is(th, td):last-child { padding-right: 10px; }
+
+/* An open deck ends like an open todo: the footer, then its buttons in two halves with delete on the right. */
+.t-mobile .st-window-nav { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 14px; }
+.t-mobile .st-window-pager { grid-column: 1; justify-self: stretch; justify-content: space-between; min-width: 0; }
+
+.t-mobile .st-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 16px 10px; padding: 14px; }
+.t-mobile .st-filters > * { grid-column: 1 / -1; min-width: 0; }
+/* Unit and Study time share one line. */
+.t-mobile .st-filters > .st-field:has(+ .st-field .st-input--minutes) { grid-column: 1; }
+.t-mobile .st-filters > .st-field:has(.st-input--minutes) { grid-column: 2; }
+.t-mobile .st-field:has(.st-input--minutes) .st-field-row { flex-wrap: nowrap; gap: 6px; }
+.t-mobile .st-field .st-input--minutes { width: 52px; flex: 0 0 52px; }
+.t-mobile .st-field:has(.st-input--minutes) .st-pill { width: 36px; padding: 0; justify-content: center; }
+.t-mobile .st-filters :is(.st-pill, .st-input, .st-search-input, .st-dd-btn, .st-count-box, .st-edit-toggle) { height: var(--m-tool-h); font-size: var(--m-tool-fs); }
+.t-mobile .st-field .st-dd { width: 100%; }
+.t-mobile .st-field-row > .st-input[type="date"] { flex: 1 1 0; min-width: 0; font-size: 13px; }
+.t-mobile .st-field-row > .st-input[type="date"] + .st-affix { flex: 0 0 auto; }
+.t-mobile .st-field:has(.st-input[type="date"]) .st-field-row > .st-pills { flex: 1 1 100%; }
+.t-mobile :is(.st-field:has(.st-input[type="date"]), .st-field:has(.st-pills--tight)) .st-pills > .st-pill { flex: 1 1 0; justify-content: center; padding: 0 4px; }
+.t-mobile .st-field-row > .st-search-input { min-width: 0; }
+.t-mobile .st-pills--tight { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.t-mobile .st-field--cats .st-field-row { flex-wrap: wrap; row-gap: 10px; }
+.t-mobile .st-field--cats .st-pills { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.t-mobile .st-field--cats .st-pill { justify-content: center; padding: 0 4px; min-width: 0; }
+.t-mobile .st-field--cats .st-count-box { margin-left: auto; }
+
+.t-mobile .st-mass-panel .st-panel-top { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.t-mobile .st-mass-panel .st-panel-top > * { margin: 0 !important; min-width: 0; }
+.t-mobile .st-mass-panel .st-panel-top > :nth-child(n + 5) { grid-column: span 2; }
+.t-mobile .st-mass-panel .st-panel-top button { height: var(--m-tool-h); width: 100%; justify-content: center; }
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; align-items: end; }
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row > .st-mass-field:nth-child(1),
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row > .st-mass-field:nth-child(4) { grid-column: 1 / -1; }
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row .st-mass-field :is(input, .unit-picker-select) { height: var(--m-field-h); font-size: var(--m-field-fs); width: 100%; }
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row + .st-mass-row { display: flex; flex-direction: column; gap: 12px; }
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row + .st-mass-row > .st-mass-field { flex: none !important; }
+
+.t-mobile .st-find-grip { display: none; }
+.t-mobile .st-header { --hdr-btn: var(--t-stat); }
+
+/* Chart controls: chart type and range are two matching segmented bars, then the
+   window arrows, then the color key and any option on one row right above the chart. */
+.t-mobile .st-chart-header { margin-bottom: 8px; }
+.t-mobile :is(.st-chart-header, .st-range-row) > .st-pills {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--t-surface-2);
+  box-shadow: inset 0 0 0 1px var(--t-border);
+}
+.t-mobile :is(.st-chart-header, .st-range-row) > .st-pills > .st-pill {
+  justify-content: center;
+  height: 34px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--t-text-2);
+  font-size: 13px;
+}
+.t-mobile :is(.st-chart-header, .st-range-row) > .st-pills > .st-pill.active { background: var(--t-stat); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+.t-mobile .st-range-row { row-gap: 8px; margin-bottom: 8px !important; }
+.t-mobile .st-range-row > span { flex: 1 1 100%; justify-content: center; margin-left: 0 !important; }
+.t-mobile .m-chart-key { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 4px 0 8px; }
+.t-mobile .m-chart-key > .st-legend { margin-left: 0; justify-content: flex-start !important; font-size: 12px; }
+.t-mobile .m-chart-key > label { margin-left: auto; }
+.t-mobile .m-chart-key .st-chart-dds { flex: 1 1 100%; display: flex; }
+.t-mobile .m-chart-key .st-chart-dds > * { flex: 1 1 auto; }
+.t-mobile .m-chart-key .st-chart-dds > * > button { width: 100%; justify-content: space-between; }
+.t-mobile .st-field-row:has(> .st-search-input) { flex-wrap: wrap; row-gap: 8px; }
+.t-mobile .st-field-row > .st-search-input { flex: 1 1 100%; height: var(--m-inline-h); }
+.t-mobile .st-field-row:has(> .st-search-input) > .st-pills { flex: 1 1 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.t-mobile .st-field-row:has(> .st-search-input) > .st-pills > .st-pill { justify-content: center; }
+.t-mobile .st-tab-caret { width: 16px; font-size: 18px; margin-left: 4px; line-height: 1; }
+
+.t-mobile .m-sheet .st-dd-pop { position: static; padding: 0; pointer-events: auto; }
+.t-mobile .m-sheet .st-dd-menu { max-width: none; max-height: none; min-width: 0; padding: 0; background: none; box-shadow: none; overflow: visible; }
+.t-mobile .m-sheet .st-dd-search { font-size: 15px; padding: 9px 12px; margin-bottom: 4px; }
+.t-mobile .m-sheet .st-dd-head { padding: 10px 12px 4px; font-size: 15px; }
+.t-mobile .m-sheet .st-dd-opt { min-height: var(--t-hit); padding: 10px 12px; font-size: 15px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+
+.t-mobile .st-heat-head { flex-wrap: wrap; row-gap: 6px; }
+.t-mobile .st-heat-title { flex: 1 1 100%; font-size: 12px; font-weight: 600; color: var(--t-label); }
+.t-mobile .st-heat-legend { margin-left: 0; flex-wrap: wrap; row-gap: 4px; font-size: 11px; }
+
+.t-mobile .st-filters:not(.m-open) > .st-field { display: none; }
+.t-mobile .st-filters:not(.m-open) { gap: 0; }
+.t-mobile .st-filters .st-panel-top { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; }
+.t-mobile .st-filters .st-panel-top > .st-pills { display: contents; }
+.t-mobile .st-filters .st-panel-top > :is(button, .st-find), .t-mobile .st-filters .st-panel-top > .st-pills > button { margin: 0 !important; min-width: 0; }
+/* Closed: Filters, Search, Edit in one row. Open: the filter modes join as a second row. */
+.t-mobile .st-filters .st-panel-top > :is(.m-filters-toggle, .st-find, .st-edit-toggle) { grid-row: 1; grid-column: span 4; }
+.t-mobile .st-filters .st-panel-top > .st-pills > button { grid-row: 2; grid-column: span 6; }
+.t-mobile .st-filters .st-panel-top > .st-chart-filter { grid-row: 3; grid-column: span 6; }
+.t-mobile .st-filters .st-panel-top > button:not([class]) { grid-row: 3; grid-column: span 6; }
+.t-mobile .st-filters:not(.m-open) .st-panel-top > :is(.st-chart-filter, button:not([class])),
+.t-mobile .st-filters:not(.m-open) .st-panel-top > .st-pills { display: none; }
+.t-mobile .st-filters .st-panel-top > button, .t-mobile .st-filters .st-panel-top > .st-pills > button, .t-mobile .st-filters .st-panel-top > .st-find > .st-find-open { height: var(--m-tool-h); width: 100%; padding: 0 4px; justify-content: center; font-size: var(--m-tool-fs); white-space: nowrap; }
+.t-mobile .m-filters-toggle { height: var(--m-tool-h); padding: 0 12px; font-size: var(--m-tool-fs); }
+.t-mobile .m-filters-toggle.active { background: var(--t-stat); border-color: var(--t-stat); color: var(--t-accent-fg); }
+
+.t-mobile .st-find-pop {
+  top: calc(var(--t-nav-h) + var(--sa-top)) !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas: "input count prev next close" "scopes scopes scopes scopes scopes";
+  gap: 8px 4px;
+  padding: 10px var(--t-page-pad);
+  border-radius: 0 0 var(--t-r) var(--t-r);
+  box-shadow: var(--t-shadow-lg);
+}
+.t-mobile .st-find-input { grid-area: input; width: 100%; height: var(--m-inline-h); font-size: var(--m-inline-fs); }
+.t-mobile .st-find-count { grid-area: count; min-width: 36px; }
+.t-mobile .st-find-pop .st-find-arrow:nth-of-type(1) { grid-area: prev; }
+.t-mobile .st-find-pop .st-find-arrow:nth-of-type(2) { grid-area: next; }
+.t-mobile .st-find-pop button.st-find-arrow { width: 30px; height: var(--m-inline-h); font-size: var(--m-inline-fs); }
+.t-mobile .st-find-pop button.st-find-close { grid-area: close; width: 32px; height: var(--m-inline-h); font-size: var(--m-inline-fs); }
+.t-mobile .st-find-scopes { grid-area: scopes; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.t-mobile .st-find-scopes .st-pill { height: var(--m-tool-h); justify-content: center; }
+.t-mobile [id^="st-todo-"] { scroll-margin-top: 112px; }
+.t-mobile .st-heat-cell.m-on { outline: 2px solid var(--t-title); outline-offset: 1px; }
+.t-mobile .m-heat-caption { margin-top: 10px; font-size: 13px; color: var(--t-text-2); min-height: 18px; }
+.t-mobile .m-heat-caption b { margin-right: 6px; color: var(--t-text); }
+
+.t-mobile .m-edit-trio { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px 10px !important; }
+.t-mobile .m-edit-trio > div { min-width: 0; }
+.t-mobile .m-edit-trio > div:nth-child(3) { grid-column: 1 / -1; }
+.t-mobile .m-edit-trio > div > div:first-child { font-size: 12.5px !important; white-space: nowrap; }
+.t-mobile .m-edit-trio input { height: var(--m-field-h); font-size: var(--m-field-fs) !important; }
+.t-mobile .st-deck-meta > .st-deck-meta-right { flex-basis: 100%; justify-content: flex-end; }
+.t-mobile .st-deck-card .st-table td:last-child { white-space: nowrap; }
+
+/* Phone Stats: Overview / Todos / Decks tabs under the plan bar; each view starts at the top. */
+.t-mobile .m-stats-view { display: flex; flex-direction: column; }
+.t-mobile .m-stats-view > .st-tabs { order: -1; flex-wrap: wrap; margin: 0 0 12px; }
+.t-mobile .m-stats-view > .st-tabs::before { content: ""; order: 1; flex: 1 1 0; border-bottom: 1px solid var(--t-border-2); }
+.t-mobile .m-stats-view .st-tab { border-bottom: 1px solid var(--t-border-2); border-radius: 0; }
+.t-mobile .m-stats-view .st-tabs-slot:empty { display: none; }
+.t-mobile .m-stats-view .st-tab { flex: 0 0 auto; padding: 8px 10px 9px; font-size: 15px; }
+.t-mobile .m-stats-view .st-tab:first-child { padding-left: 2px; }
+.t-mobile .st-tab--overview.active::after { background: var(--t-stat); }
+.t-mobile .m-stats-view--overview > :not(.st-metrics, .st-chart-panel, .st-tabs) { display: none; }
+.t-mobile .m-stats-view--list > :is(.st-metrics, .st-chart-panel) { display: none; }
+
+/* Category tiles are one size, three across, and a long name is cut. */
+.t-mobile .st-filters .st-field--cats .st-pills { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.t-mobile .st-field--cats .st-pills > .st-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: var(--m-tool-h); text-align: center; }
+
+/* Chart range dates and the heatmap key read at 12px like the other chart labels. */
+.t-mobile .st-range-row > span, .t-mobile .st-range-row > span > span { font-size: 12px !important; }
+.t-mobile .st-heat-legend { font-size: 12px; }
+
+/* Deck time sheet: each deck's name over a row of its category discs. */
+.t-mobile .m-sheet .st-dd-bulk { display: flex; justify-content: flex-end; padding: 0 0 6px; }
+.t-mobile .m-sheet .st-dd-deckrow { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 0; border-top: 1px solid var(--t-border-2); }
+.t-mobile .m-sheet .st-dd-check-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--t-text); }
+.t-mobile .m-sheet .st-dd-dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.t-mobile .m-sheet .st-dd-dot { width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 700; }
+
+.t-mobile .m-sheet .st-dd-menu--decks { width: auto; }
+.t-mobile .m-sheet .st-dd-dot:not(.on) { background: var(--t-surface); color: var(--t-text-3); }
+
+/* Stats rows end with the footer every card has, its line and ink tuned to the colored band. */
+.t-mobile .st-todo-tags { display: block; padding: 10px 14px 9px; }
+.t-mobile :is(.st-todo-tags, .st-deck-meta) .m-foot-facts { color: var(--t-text); }
+.t-mobile :is(.st-todo-tags, .st-deck-meta) > .m-foot { padding-top: 0; border-top: none; }
+.t-mobile .st-todo-tags > .m-foot { margin-top: 4px; }
+/* With no amount, a closed todo's time sits on the categories' line. */
+.t-mobile .st-todo-tags.m-inline-time { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
+.t-mobile .st-todo-tags.m-inline-time > .m-foot { flex-shrink: 0; margin-top: 0; }
+.t-mobile .st-table td.st-date-cell { padding-left: 0; padding-right: 0; white-space: nowrap; }
+.t-mobile .st-todo-foot--actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; padding: 10px 14px; }
+.t-mobile .st-todo-foot--actions button { width: 100%; height: 36px; justify-content: center; }
+.t-mobile .m-cat-discs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.t-mobile .st-todo-tags > .st-todo-meta-right { flex: 0 1 auto; min-width: 0; max-width: 64%; }
+.t-mobile .st-todo-meta-right .st-todo-unit { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* An open todo keeps categories, units and time on one line. Over five categories stack in even rows beside an amount. */
+.t-mobile .st-todo-summary { display: flex; align-items: flex-start; gap: 16px; }
+.t-mobile .st-todo-summary-cats { flex: 0 0 auto; max-width: calc(var(--m-per-row, 9) * 24px - 4px); gap: 3px; }
+.t-mobile .st-todo-summary .st-todo-section-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.t-mobile .st-todo-summary-meta { flex: 1 1 0; display: flex; justify-content: flex-end; gap: 16px; min-width: 0; }
+.t-mobile .st-todo-summary-field { flex: 0 1 auto; min-width: 0; align-items: center; gap: 3px; text-align: center; }
+.t-mobile .st-todo-summary-field:last-child { flex-shrink: 0; }
+.t-mobile .st-todo-summary .st-todo-summary-field > .st-meta-pill { height: auto; max-width: 100%; padding: 0; background: none; box-shadow: none; white-space: nowrap; text-align: inherit; font-size: 15px; font-weight: 800; line-height: 1.35; color: var(--t-green); }
+.t-mobile .st-todo-summary .st-todo-summary-field > .st-meta-pill.st-todo-unit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; color: var(--t-todo-ink); }
+.t-mobile .st-todo-summary .st-todo-summary-field > .st-meta-pill.m-unit-long { font-size: 13px; }
+
+/* A filtered unit's total heads the results it adds up. */
+
+/* Time pills fill the space right of the tabs on one line. */
+.t-mobile .m-stats-view .st-tabs { align-items: stretch; flex-wrap: nowrap; }
+.t-mobile .m-stats-view--overview .st-tabs-slot { display: none !important; }
+.t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) {
+  order: 2; flex: 0 1 auto; min-width: 0; margin: 0; padding: 4px 0 6px 8px;
+  display: flex; justify-content: flex-end; align-items: center; gap: 4px;
+  border-bottom: 1px solid var(--t-border-2);
+}
+.t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) > :is(.st-count-box, .t-summary-chip) { display: contents; }
+.t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) :is(.st-count-part, .t-summary-part) {
+  max-width: 100%; min-width: 0; padding: 3px 8px; border-radius: 7px; font-size: 12px; line-height: 1.4; white-space: nowrap; color: var(--t-accent-fg);
+}
+
+/* The plan picker spans the page like the content under it. */
+.t-mobile .st-plan-bar { margin-bottom: 8px; }
+.t-mobile .st-plan-pick { flex: 1 1 auto; }
+.t-mobile .st-plan-select { flex: 1 1 auto; width: auto; }
+.t-mobile .st-plan-bar .unit-picker-select { height: var(--m-field-h); font-size: 16px; font-weight: 600; }
+
+/* One baseline runs under the tabs and the pills beside them. */
+.t-mobile .m-stats-view > .st-tabs { border-bottom: 1px solid var(--t-border-2); }
+.t-mobile .m-stats-view > .st-tabs::before,
+.t-mobile .m-stats-view .st-tab,
+.t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) { border-bottom: none; }
+.t-mobile .m-stats-view .st-tab { height: 44px; padding: 0 8px; }
+.t-mobile .m-stats-view .st-tab.active::after { bottom: -1px; }
+.t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) { padding: 0 0 0 6px; }
+.t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) :is(.st-count-part, .t-summary-part) { border-radius: var(--t-r-tab); }
+
+/* Color keys: each swatch sits against its own label. */
+.t-mobile .m-chart-key > .st-legend { display: block; line-height: 1.6; }
+.t-mobile .m-chart-key .st-legend-dot { width: 10px; height: 10px; margin: 0 5px 0 14px; vertical-align: -1px; }
+.t-mobile .m-chart-key .st-legend > .st-legend-dot:first-child { margin-left: 0; }
+.t-mobile .m-chart-key > .st-legend--cats { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; }
+.t-mobile .m-chart-key .st-legend--cats .st-legend-dot { margin-left: 0; }
+
+/* A deck's four card totals share one even row. */
+.t-mobile .st-deck-header .st-deck-meta { display: grid; grid-template-columns: repeat(4, minmax(max-content, 1fr)); gap: 0 6px; padding: 10px 14px 9px; }
+.t-mobile .st-deck-header .st-deck-meta > .m-foot { grid-column: 1 / -1; }
+.t-mobile .st-deck-header .st-deck-meta .st-meta-pill { justify-content: center; padding: 0 4px; }
+/* Facts in pills stand close to the height of the buttons around them. */
+.t-mobile .m-stats-view :is(.st-meta-pill, .st-count-part, .t-summary-part) { display: inline-flex; align-items: center; height: var(--m-info-h); padding-top: 0 !important; padding-bottom: 0 !important; white-space: nowrap; }
+
+/* Filter labels and toolbar share the 14px panel inset and one gap. */
+.t-mobile .st-filters.m-open > .st-field { margin: 0; }
+.t-mobile .st-mass-panel > .st-panel-top + .st-mass-row + .st-mass-row { align-items: stretch; }
+.t-mobile .m-filters-toggle .t-chev { margin-left: 6px; }
+
+/* Tabs and both time pills hold one line down to the narrowest phones. */
+.t-mobile .m-stats-view .st-tab { padding: 0 7px; }
+@media (max-width: 379px) {
+  .t-mobile .m-stats-view .st-tab { padding: 0 6px; font-size: 14px; }
+  .t-mobile .m-stats-view .st-tabs > :is(.st-tabs-slot, .m-tabs-glance) :is(.st-count-part, .t-summary-part) { padding: 3px 5px; font-size: 11px; }
+}
+
+/* A long unit name shortens before the time pill leaves the card. */
+.t-mobile .st-todo-collapsed .st-todo-meta-right { min-width: 0; flex: 0 1 auto; }
+.t-mobile .st-todo-meta-right > .st-todo-unit { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.t-mobile .st-todo-meta-right > :not(.st-todo-unit) { flex-shrink: 0; }
+
+/* The four toast levels share one row on narrow phones. */
+@media (max-width: 379px) {
+  .t-mobile .st-heat-head .st-heat-legend { font-size: 11px; flex-wrap: nowrap; gap: 8px; }
+  .t-mobile .st-heat-head .st-heat-legend .st-legend-dot { margin-right: 3px; }
+}
+
+/* Editing a logged todo uses the same fields, labels and buttons as the form sheets. */
+.t-mobile .st-todo-expanded:has(.m-edit-trio) input:not([type="checkbox"], .unit-picker-search) { height: var(--m-field-h); font-size: var(--m-field-fs) !important; }
+.t-mobile .st-todo-expanded:has(.m-edit-trio) textarea { font-size: var(--m-field-fs) !important; }
+.t-mobile .st-todo-expanded:has(.m-edit-trio) > div > div:first-child:not(:has(input)),
+.t-mobile .m-edit-trio > div > div:first-child { font-size: 13px !important; font-weight: 600; color: var(--t-label) !important; margin-bottom: 6px !important; }
+.t-mobile .st-todo-foot button { height: var(--m-action-h) !important; }
+
+/* Confirming a delete swaps in buttons of the same size, so the row never reshapes. */
+.t-mobile .st-todo-foot--actions:has(> span > button) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.t-mobile .st-todo-foot--actions > span:has(> button) { display: contents !important; }
+.t-mobile .st-window-actions { grid-column: 1; justify-self: stretch; width: auto; display: grid; }
+.t-mobile .st-window-actions > span { display: grid !important; grid-template-columns: 1fr 1fr; gap: 6px !important; }
+.t-mobile .st-window-actions button { width: 100%; height: var(--m-action-h); min-width: 0; padding: 0 4px; justify-content: center; }
+
+.t-mobile .st-metric-value { font-size: min(22px, 5.3vw); }
+.t-mobile .st-field .st-input--minutes { width: 64px; flex-basis: 64px; }
+.t-mobile .st-range-row > span { min-height: 30px; display: flex !important; align-items: center; }
+
+/* Daily and Average wear the same segmented track as the chart tabs. */
+.t-mobile .st-chart-panel div:not(.st-chart-header, .st-range-row) > .st-pills { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; border-radius: 10px; background: var(--t-surface-2); box-shadow: inset 0 0 0 1px var(--t-border); }
+.t-mobile .st-chart-panel div:not(.st-chart-header, .st-range-row) > .st-pills > .st-pill { justify-content: center; height: 28px; padding: 0 10px; border: none; border-radius: 8px; background: none; box-shadow: none; color: var(--t-text-2); font-size: 13px; }
+.t-mobile .st-chart-panel div:not(.st-chart-header, .st-range-row) > .st-pills > .st-pill.active { background: var(--t-stat); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+
+/* A chart's totals and the unit names in the filter sheet */
+.t-mobile .st-totals { font-size: 13px; }
+.t-mobile .m-sheet .st-dd-fold { min-height: var(--t-hit); padding: 10px 12px; font-size: 14px; }
+.t-mobile .m-sheet .st-dd-opt--name { display: block; padding-left: 30px; }
+
+/* In the todo tools gold only means on, and the current match keeps its color inside a dark frame. */
+.t-mobile .st-panel-top .st-edit-toggle { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); }
+.t-mobile .m-filters-toggle.active { background: var(--st-todo-ink); border-color: var(--st-todo-ink); }
+/* Closed filters still show that the list is an Exclude one. */
+.t-mobile .m-filters-toggle.active.m-excluding { background: var(--t-red); border-color: var(--t-red); }
+.t-mobile .st-todo-row--find { box-shadow: 0 0 0 2px var(--t-title); }
+.t-mobile .st-todo-row--find :is(.st-todo-collapsed, .st-todo-line) { background: var(--st-todo-band-2); }
+.t-mobile .st-todo-row--find :is(.st-todo-tags, .st-todo-foot) { background: var(--st-todo-band); }
+.t-mobile .st-todo-expanded:has(.m-edit-trio) div:has(> .cat-picker-edit) { font-size: 13px !important; font-weight: 600; color: var(--t-label) !important; margin-bottom: 6px !important; }
+
+/* The toast level's own arrows center like the chart range above it. */
+/* The heatmap's dates sit last, right above its squares */
+.t-mobile .st-heat-head > span:not(.st-heat-title, .st-heat-legend) { order: 1; flex: 1 1 100%; min-height: 30px; justify-content: center; }
+.t-mobile .st-heat-head > span:not(.st-heat-title, .st-heat-legend) > span { font-size: 12px !important; }
+
+/* The filtered unit's total closes the filter card, label left and amount right. */
+.t-mobile .m-unit-total { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--t-text); }
+.t-mobile .m-unit-total > span:first-child { flex-shrink: 0; color: var(--t-label); }
+.t-mobile .m-unit-total > span:last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+/* The total's number wears the units' colour from each todo stat */
+.t-mobile .m-unit-total b { font-weight: 800; color: var(--t-todo-ink); font-variant-numeric: tabular-nums; }
+.t-mobile .st-filters:not(.m-open) > .m-unit-total { margin-top: 12px; }
+/* A tapped day's time is green, like study time everywhere */
+.t-mobile .m-heat-caption .m-heat-time { color: var(--t-green); }
+
+.t-mobile .m-sheet .st-dd-deckrow:first-child { border-top: none; padding-top: 0; }

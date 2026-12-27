@@ -1,0 +1,74 @@
+.t-mobile .nb-page-meta-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "title save cancel" "desc desc desc";
+  gap: 8px;
+}
+.t-mobile .nb-page-title-input { grid-area: title; font-size: 16px; }
+.t-mobile .nb-page-desc-input { grid-area: desc; font-size: 15px; }
+.t-mobile .nb-page-meta-edit > button.primary { grid-area: save; }
+.t-mobile .nb-page-meta-edit > button:not(.primary) { grid-area: cancel; }
+.t-mobile .nb-page-meta-edit > :is(input, button) { height: var(--m-inline-h); }
+
+.t-mobile .nb-toolbar { gap: 5px; align-items: center; padding: 6px 0 8px; }
+.t-mobile .nb-tb-btn { min-width: 32px; height: var(--m-tool-h); padding: 0 9px; font-size: var(--m-tool-fs); display: inline-flex; align-items: center; justify-content: center; }
+.t-mobile .nb-tb-select { height: var(--m-tool-h); font-size: var(--m-tool-fs); }
+.t-mobile .nb-tb-sep { margin: 4px 4px; }
+
+.t-mobile .nb-card-creator.open { position: absolute; inset: 8px 0 0; width: 100%; height: auto !important; }
+
+.t-mobile .nb-search { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px var(--t-page-pad); }
+.t-mobile .nb-search > input { height: var(--m-inline-h); }
+.t-mobile .nb-date-filter { gap: 8px; font-size: 13px; }
+.t-mobile .nb-date-filter input[type="date"] { flex: 1 1 0; min-width: 0; height: var(--m-tool-h); font-size: var(--m-tool-fs); }
+.t-mobile .nb-page-meta { padding: 10px var(--t-page-pad) 0; }
+.t-mobile .nb-editor-wrap { padding: 0 var(--t-page-pad); }
+
+.t-mobile .nb-inline-prompt.nb-color-prompt { right: 0; gap: 0 6px; padding: 10px; }
+.t-mobile .nb-color-prompt::after { content: ""; order: 0; flex-basis: 100%; height: 0; }
+.t-mobile .nb-color-swatch { flex: 1 1 0; min-width: 0; width: auto; height: 32px; }
+.t-mobile .nb-color-prompt > :is(.nb-color-swatch--default, .nb-tb-btn) { order: 1; flex: 1 1 0; height: 36px; margin-top: 10px; padding: 0 8px; font-size: 14px; }
+.t-mobile .nb-color-prompt > .nb-tb-btn { order: 2; }
+.t-mobile .nb-inline-prompt:not(.nb-color-prompt) input { flex: 1 1 100%; height: var(--m-inline-h); }
+.t-mobile .nb-inline-prompt:not(.nb-color-prompt) .nb-tb-btn { flex: 1 1 0; height: var(--m-inline-h); }
+
+.t-mobile .nb-table-tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 0 0 8px; }
+.t-mobile .nb-table-tools .nb-tb-btn { min-width: 0; height: var(--m-tool-h); padding: 0 2px; font-size: var(--m-tool-fs); white-space: nowrap; justify-content: center; }
+.t-mobile .nb-page-heading .nb-page-title { font-size: 18px; line-height: 1.3; }
+
+/* Editing: the title and description fields share the page's 14px edges with the buttons and toolbar. */
+.t-mobile .nb-page-meta:has(> .nb-page-meta-edit) { padding-left: 0; padding-right: 0; }
+
+/* The editor toolbar is one white strip with plum tools, a rule between each group. */
+.t-mobile :is(.nb-toolbar-wrap, .nb-table-tools) { box-sizing: border-box; border: 1px solid var(--t-border-2); --nb-strip: #fff; --nb-ink: color-mix(in srgb, var(--t-plum) 70%, #000); border-radius: var(--t-r-btn); background: var(--nb-strip); }
+.t-mobile .nb-toolbar-wrap { margin: 8px 0; overflow: hidden; }
+.t-mobile .nb-toolbar { gap: 2px; padding: 4px; overflow-y: hidden; touch-action: pan-x; }
+.t-mobile .nb-toolbar-wrap::before { background: linear-gradient(90deg, var(--nb-strip) 55%, transparent); color: var(--nb-ink); }
+.t-mobile .nb-toolbar-wrap::after { background: linear-gradient(270deg, var(--nb-strip) 55%, transparent); color: var(--nb-ink); }
+.t-mobile :is(.nb-toolbar, .nb-table-tools) .nb-tb-btn { --t-key-bdr: transparent; min-width: 34px; border-color: transparent; border-radius: 6px; background: none; box-shadow: none; color: var(--nb-ink); font-weight: 700; }
+.t-mobile :is(.nb-toolbar, .nb-table-tools) .nb-tb-btn:not(.active):active { background: color-mix(in srgb, var(--t-plum) 30%, var(--t-surface)); }
+.t-mobile :is(.nb-toolbar, .nb-table-tools) .nb-tb-btn.active { background: var(--t-plum); color: var(--t-btn-fg); }
+.t-mobile .nb-toolbar .nb-tb-sep { width: 1px; margin: 5px 5px; background: color-mix(in srgb, var(--t-plum) 55%, transparent); }
+.t-mobile .nb-toolbar .nb-tb-select .unit-picker-select { border-color: transparent; background: var(--t-surface); color: var(--nb-ink); font-weight: 700; }
+.t-mobile .nb-table-tools { padding: 4px; margin-bottom: 8px; }
+
+/* The clip has a row of its own under the toolbar, the same height with or without one. */
+.t-mobile .m-nb-audio { display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: var(--m-tool-h); margin-bottom: 10px; }
+.t-mobile .m-nb-audio > .t-rec-time { order: -1; }
+.t-mobile .m-nb-audio > div { flex: 1 1 auto; min-width: 0; }
+.t-mobile .m-nb-audio > .nb-tb-btn { flex-shrink: 0; min-width: 76px; }
+.t-mobile :is(.m-nb-audio, .nb-page-audio) .audio-seek { order: 1; flex: 1 1 0; width: auto; min-width: 0; margin: 0 6px; }
+.t-mobile :is(.m-nb-audio, .nb-page-audio) .audio-time { order: 2; }
+.t-mobile :is(.m-nb-audio, .nb-page-audio) .audio-btn { order: 0; }
+.t-mobile .nb-page-audio > div { flex: 1 1 auto; min-width: 0; }
+.t-mobile .audio-btn.sm { height: var(--m-tool-h); min-width: 76px; justify-content: center; padding: 0 10px; font-size: var(--m-tool-fs); font-weight: 600; }
+
+/* Title and description get a full row each, then two equal buttons. */
+.t-mobile .nb-page-meta-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "title title" "desc desc" "save cancel"; }
+.t-mobile .nb-page-meta-edit > input { width: 100%; box-sizing: border-box; }
+
+/* The link prompt floats under the toolbar like the color prompt. */
+.t-mobile .m-link-prompt { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; gap: 8px; margin: 0; padding: 10px; border-bottom: none; background: var(--t-surface); border-radius: var(--t-r); box-shadow: var(--t-shadow-lg); }
+.t-mobile .m-link-prompt > .nb-tb-btn:not(.primary) { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); }
+
+.t-mobile .nb-page-audio { margin: 10px 0; }

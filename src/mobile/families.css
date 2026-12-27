@@ -1,0 +1,314 @@
+.t-mobile .landing-hdr,
+.t-mobile .detail-title-band,
+.t-mobile .st-header,
+.t-mobile .togo-header {
+  height: auto;
+  min-height: calc(52px + var(--sa-top));
+  padding: var(--sa-top) var(--t-page-pad) 0;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.t-mobile .landing-hdr h2,
+.t-mobile .st-header h2,
+.t-mobile .togo-header h2,
+.t-mobile .detail-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--t-title-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t-mobile .hdr-btn {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 17px;
+  line-height: 1;
+}
+.t-mobile .hdr-btn-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.t-mobile .hdr-btn[aria-label^="Back"] .hdr-btn-ico { transform: translateY(-1px); }
+.t-mobile .hdr-btn svg { width: 14px; height: 14px; }
+
+.t-mobile :is(.hdr-btn, .t-add-btn, .card-menu-btn)::before {
+  content: "";
+  position: absolute;
+  inset: calc((30px - var(--t-hit)) / 2);
+}
+.t-mobile .t-add-wrap { margin-left: 0; }
+.t-mobile .t-add-btn { position: relative; width: 30px; height: 30px; }
+
+.t-mobile .hdr-info { position: relative; display: inline-flex; flex-shrink: 0; }
+.t-mobile .hdr-info-btn { background: var(--hdr-btn, var(--t-accent)); border-color: var(--hdr-btn, var(--t-accent)); color: var(--t-accent-fg); }
+.t-mobile .hdr-info-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  padding: 8px 12px;
+  background: var(--t-surface);
+  border-radius: var(--t-r);
+  box-shadow: var(--t-shadow-lg);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t-text-2);
+  white-space: nowrap;
+}
+
+.t-mobile .card-menu { position: relative; display: inline-flex; flex-shrink: 0; }
+.t-mobile .card-menu-btn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0 0 2px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+}
+.t-mobile .card-menu { --cm-ink: var(--t-text-2); }
+.t-mobile .card-menu--plan     { --cm-ink: var(--t-plan-h); }
+.t-mobile .card-menu--deck     { --cm-ink: var(--t-blue); }
+.t-mobile .card-menu--notebook { --cm-ink: var(--t-plum); }
+.t-mobile .card-menu--todo     { --cm-ink: color-mix(in srgb, var(--t-yellow) 70%, #6b4a10); }
+.t-mobile .card-menu--resource { --cm-ink: var(--t-clay); }
+.t-mobile .card-menu .card-menu-btn,
+.t-mobile .card-menu .card-menu-btn:hover {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--cm-ink);
+  font-size: 22px;
+}
+.t-mobile .card-menu .card-menu-btn:active { background: color-mix(in srgb, var(--cm-ink) 14%, transparent); box-shadow: none; }
+.t-mobile :is(.landing-hdr, .detail-title-band) .card-menu .card-menu-btn {
+  background: var(--cm-ink);
+  border-color: var(--cm-ink);
+  color: var(--t-accent-fg);
+  font-size: 18px;
+}
+.t-mobile .landing-hdr .card-menu--deck { --cm-ink: var(--t-blue-btn); }
+.t-mobile .card-menu-item {
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--t-text);
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.t-mobile .card-menu-item + .card-menu-item { border-top: 1px solid var(--t-border); }
+.t-mobile .card-menu-item:active { background: var(--t-surface-2); transform: none; box-shadow: none; }
+.t-mobile .card-menu-item.danger { color: var(--t-red); background: none; }
+.t-mobile .card-menu-item.danger:active { background: var(--t-red-bg); }
+
+/* Info button: its own 30px circle at the end of the row it explains, never touching a control. */
+.t-mobile .m-info-btn {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--t-border-3);
+  background: var(--t-surface);
+  box-shadow: none;
+  color: var(--t-text-2);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+}
+.t-mobile .m-info-btn::before { content: ""; position: absolute; inset: -6px; }
+.t-mobile .m-info-btn:active { background: var(--t-surface-2); transform: none; }
+
+.t-mobile :is(.landing-card, .hp-plan-card, .st-resource-card, .st-item-bar, .hp-todo-row, .hp-deck-row, .plan-srs-row, .plan-srs-add, .plan-resource-row, .plan-resource-add, .plan-todo-form, .plan-todo-row, .plan-todo-edit) { --t-stripe-u: 7px; }
+.t-mobile :is(.hp-free-todo-option, .hp-free-todo-option:hover) { --t-stripe-u: 5px; }
+
+.t-mobile .landing-card { flex-direction: column; align-items: stretch; gap: 10px; position: relative; }
+/* Landing cards share the Home plan card proportions: 20px name, three equal stat columns. */
+.t-mobile .landing-card { padding-top: 14px; padding-bottom: 12px; }
+.t-mobile .landing-card-name { padding-right: 36px; }
+.t-mobile .landing-card-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; margin-top: 12px; }
+.t-mobile .landing-stat { min-width: 0; gap: 3px; }
+.t-mobile .landing-stat b { font-size: 22px; }
+.t-mobile .landing-stat > span { font-size: 13px; }
+.t-mobile .landing-stat-divider { width: 1.5px; height: 26px; margin: 0; }
+.t-mobile .landing-card-actions { position: absolute; top: 14px; right: 12px; }
+.t-mobile .landing-card:has(.landing-card-body > input) .landing-card-actions { position: static; justify-content: flex-end; }
+
+.t-mobile .t-add-menu {
+  position: fixed;
+  top: calc(var(--sa-top) + 58px);
+  left: var(--t-page-pad);
+  right: var(--t-page-pad);
+  width: auto;
+  padding: 14px;
+  gap: 10px;
+}
+.t-mobile .t-add-menu input { height: var(--m-field-h); }
+.t-mobile .t-add-menu-actions button { height: var(--m-action-h); }
+
+.t-mobile :is(.hp-card-box, .dk-preview-card, .hp-similar, .nb-editor-scroll) :is(img, video) { max-width: 100%; height: auto; }
+.t-mobile :is(.hp-card-box, .dk-preview-card, .hp-similar, .nb-editor-scroll) table { display: block; overflow-x: auto; max-width: 100%; }
+
+.t-mobile .dk-new-card-actions { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+/* Option rows: checkbox, label, and the info button at the far end, one option per row. */
+.t-mobile :is(.dk-new-card-checks, .dk-field-checks) { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.t-mobile .dk-new-card-checkrow { display: contents; }
+.t-mobile .dk-new-card-check { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; font-size: 15px; }
+.t-mobile .dk-new-card-check + .dk-new-card-check,
+.t-mobile .dk-new-card-checkrow + .dk-new-card-checkrow > .dk-new-card-check:first-child { border-top: 1px solid var(--t-border-2); }
+.t-mobile .dk-new-card-check input[type="checkbox"] { width: 20px; height: 20px; flex-shrink: 0; }
+.t-mobile .dk-new-card-check > label { min-width: 0; }
+.t-mobile .m-actions-head { display: flex; align-items: center; gap: 10px; margin: 14px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--t-label); }
+.t-mobile .m-sheet--tip .m-sheet-body p { margin: 0 0 10px; }
+.t-mobile .m-sheet--tip .m-sheet-body p:last-child { margin-bottom: 0; }
+.t-mobile .dk-new-card-bar { padding: 12px var(--t-page-pad); }
+.t-mobile .dk-new-card-bar button.primary { width: 100%; height: var(--m-action-h); font-size: 14px; }
+
+.t-mobile .picker-wrap { gap: 6px !important; }
+.t-mobile .picker-wrap > .picker-pill { height: var(--m-pill-h); padding: 0 10px; font-size: var(--m-pill-fs); }
+.t-mobile .picker-days { display: grid !important; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px !important; }
+.t-mobile .picker-days > .picker-pill { position: relative; justify-content: center; min-width: 0; height: var(--m-tool-h); padding: 0; font-size: var(--m-tool-fs); }
+.t-mobile .picker-days > .picker-pill > input { position: absolute; opacity: 0; pointer-events: none; }
+.t-mobile .unit-picker > .unit-picker-menu { left: 0; right: 0; width: auto; max-width: none; }
+
+.t-mobile input[type="search"] { -webkit-appearance: none; appearance: none; }
+.t-mobile input[type="search"]::-webkit-search-cancel-button { display: none; }
+.t-mobile input[type="search"]:not(:placeholder-shown) {
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='8' fill='%239A8488'/><path d='M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6' stroke='%23FFF9F4' stroke-width='1.6' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 16px 16px;
+}
+
+.t-mobile .t-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* Pills explain themselves on a phone, so the section labels go and rows get shorter. */
+.t-mobile .todo-section-label { display: none; }
+.t-mobile .todo-section { margin-top: 8px; }
+.t-mobile .todo-section ~ .todo-section { margin-top: 6px; }
+.t-mobile .plan-todo-row > div:first-child > div:first-child { font-size: 18px !important; }
+
+
+.t-mobile :is(.plans-scroll, .landing-body, .togo-body, .st-body) { padding-bottom: 24px; }
+
+.t-mobile :is(.hp-todo-skip, .hp-timer-btn, .plan-srs-tip-wrap > button, .st-window-actions button) {
+  display: inline-flex;
+  align-items: center;
+  height: var(--m-tool-h);
+  padding: 0 11px !important;
+  font-size: var(--m-tool-fs) !important;
+  font-weight: 600;
+  line-height: 1;
+}
+.t-mobile .plan-srs-tip-wrap { gap: 6px; }
+.t-mobile .st-archive-btn { background: var(--t-btn); border-color: var(--t-btn); }
+
+.t-mobile button.t-add-row {
+  --add-ink: var(--t-btn);
+  width: 100%;
+  height: var(--m-action-h);
+  margin-top: 4px;
+  font-size: 14px;
+  background: var(--add-ink);
+  border-color: var(--add-ink);
+  color: var(--t-accent-fg);
+}
+.t-mobile button.t-add-row--todo     { --add-ink: var(--t-yellow); color: var(--t-title); }
+.t-mobile button.t-add-row--resource { --add-ink: var(--t-clay); }
+.t-mobile button.t-add-row--deck     { --add-ink: var(--t-blue); }
+.t-mobile button.t-add-row:active    { background: color-mix(in srgb, var(--add-ink) 88%, #000); }
+
+.t-mobile :is(.plan-merge-row, .dk-merge-row, .nb-merge-row) { flex-direction: column; align-items: stretch; gap: 6px; }
+.t-mobile :is(.plan-merge-row, .dk-merge-row, .nb-merge-row) > .unit-picker { flex: 0 0 auto; width: 100%; }
+.t-mobile :is(.plan-merge-row, .dk-merge-row, .nb-merge-row) > .t-merge-swap { align-self: center; }
+
+.t-mobile .pill { max-width: 100%; min-width: 0; font-size: 11.5px; }
+.t-mobile .m-pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-mobile .pill > :not(.m-pill-name) { flex-shrink: 0; }
+.t-mobile .picker-pill { max-width: 100%; min-width: 0; }
+.t-mobile .picker-pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.t-mobile .todo-section-pills > span:not(.pill) > span { font-size: 11.5px !important; }
+.t-mobile :is(.st-pill-tag, .st-meta-pill, .st-resource-card-type) { font-size: 11.5px; }
+.t-mobile .nbtag-badge { font-size: 11px; }
+.t-mobile :is(.t-summary-part, .t-studied-time, .st-count-part, .st-count-label) { font-size: 12px; }
+.t-mobile .m-freq-line { font-size: 12px !important; }
+.t-mobile :is(.nb-page-date, .st-legend, .dk-select-toggle) { font-size: 12px; }
+.t-mobile .plan-section-add { width: 30px; height: 30px; }
+.t-mobile :is(.hp-todo-row, .hp-deck-row, .st-resource-card, .plan-todo-row, .plan-srs-row, .plan-resource-row) { padding-right: 12px; }
+.t-mobile :is(.hp-deck-name, .plan-srs-name) { overflow-wrap: anywhere; line-height: 1.3; }
+.t-mobile :is(.hp-deck-name-wrap, .plan-srs-name-wrap) { display: block; }
+.t-mobile :is(.hp-deck-name, .plan-srs-name) { display: inline; }
+.t-mobile .hp-deck-name-wrap > .hp-deck-check { display: inline-block; vertical-align: -3px; margin-right: 10px; }
+.t-mobile .plan-srs-row { position: relative; }
+.t-mobile .plan-srs-name-wrap { padding-right: 40px; }
+.t-mobile .plan-srs-name-wrap > .card-menu { position: absolute; top: 12px; right: 12px; }
+
+/* A deck's due line, across the card so it can tell how far to shrink */
+.t-mobile .t-due-line { margin-top: 8px; flex-wrap: nowrap; }
+/* Phones keep a deck's counts on one line, every size scaled by --due-s (DueLine.jsx) until it fits */
+.t-mobile .t-due-grp { flex-direction: row; align-items: baseline; column-gap: calc(10px * var(--due-s, 1)); }
+.t-mobile .t-due-head { column-gap: calc(5px * var(--due-s, 1)); }
+.t-mobile :is(.t-due-total, .t-due-tally b) { font-size: calc(var(--m-name) * var(--due-s, 1)); }
+.t-mobile :is(.t-due-label, .t-due-tally) { font-size: calc(14px * var(--due-s, 1)); }
+.t-mobile .t-due-tally { flex-wrap: nowrap; column-gap: calc(10px * var(--due-s, 1)); padding-left: calc(10px * var(--due-s, 1)); }
+.t-mobile .t-due-tally i { font-size: calc(12px * var(--due-s, 1)); }
+
+
+/* Merge sheets: the sheet carries the title; note full width, then two equal buttons. */
+.t-mobile .m-sheet--merge :is(.plan-merge-panel, .dk-merge-panel, .nb-merge-panel) { padding: 0; gap: 12px; background: none; box-shadow: none; }
+.t-mobile .m-sheet--merge :is(.plan-merge-panel, .dk-merge-panel, .nb-merge-panel) > div:first-child { display: none; }
+.t-mobile .t-panel-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+.t-mobile .t-panel-note { padding-bottom: 0; font-size: 12.5px; line-height: 1.45; text-wrap: pretty; }
+.t-mobile .t-panel-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.t-mobile .t-panel-btns > button { height: var(--m-action-h); font-size: 14px; }
+
+/* A card with one stat keeps the number-over-label column in the first slot, like its siblings. */
+
+/* Empty drill-ins use the landing page's boxed empty card. */
+.t-mobile .m-empty-wrap { padding: 14px var(--t-page-pad); }
+.t-mobile .m-empty-wrap > .t-empty-state { max-width: none; }
+.t-mobile .dk-table-pane:has(.m-empty-wrap) .dk-table-search { display: none; }
+.t-mobile .m-sheet--merge .dk-order-select { flex: 1 1 auto; min-width: 0; }
+.t-mobile label:has(> .m-info-btn) { display: flex; align-items: center; gap: 10px; }
+
+/* Deck counts sit the same distance under the name on Home and Plans. */
+.t-mobile .plan-srs-row { row-gap: 0; }
+
+/* Every empty card is words only, on the page colour, at the same height. */
+.t-mobile .hp-empty-state { padding: 36px 24px; }
+.t-mobile .dk-table-scroll.m-empty-wrap { background: transparent; }
+.t-mobile .hp-empty-sub { text-wrap: balance; }

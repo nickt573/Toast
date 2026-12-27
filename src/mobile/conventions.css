@@ -1,0 +1,167 @@
+/* App-wide phone conventions, applied by control family after every page file. */
+
+/* Fields: any text input or select inside a form, sheet or editor. */
+.t-mobile :is(.hp-popup, .m-sheet, .dk-editor-pane, .dk-new-card-dark, .plan-merge-panel, .dk-merge-panel, .nb-merge-panel) :is(input[type="text"], input[type="number"], input[type="date"], input:not([type]), .unit-picker-select) { height: var(--m-field-h); font-size: var(--m-field-fs); box-sizing: border-box; }
+.t-mobile :is(.hp-popup, .m-sheet) .unit-picker-value { height: var(--m-field-h); }
+
+/* Actions: footer and panel buttons. */
+.t-mobile :is(.hp-popup-actions, .t-panel-btns) > button,
+.t-mobile .dk-editor-actions button { height: var(--m-action-h); font-size: var(--m-action-fs); }
+
+/* Inline: secondary buttons inside a form. */
+.t-mobile .dk-editor-topbar > button { height: var(--m-inline-h); font-size: var(--m-inline-fs); padding: 0 14px; }
+
+/* Toolbar: selects in page headers. */
+.t-mobile :is(.st-header, .st-body) .unit-picker-select { height: var(--m-tool-h); font-size: var(--m-tool-fs); }
+
+/* Toolbar pills share the toolbar font. */
+.t-mobile .st-body .st-pill { font-size: var(--m-tool-fs); }
+
+/* Round icon buttons are one size. */
+.t-mobile .hp-refresh-round { width: 30px; height: 30px; }
+
+/* Date ranges read "from to": the dash between the two dates becomes "to". */
+.t-mobile :is(.dk-date-filter > span:nth-of-type(2), .nb-date-dash, .st-field-row > input[type="date"] + .st-affix) { font-size: 0; flex-shrink: 0; }
+.t-mobile :is(.dk-date-filter > span:nth-of-type(2), .nb-date-dash, .st-field-row > input[type="date"] + .st-affix)::after { content: "to"; font-size: 13px; font-weight: 600; color: var(--t-text-2); }
+.t-mobile :is(.dk-date-filter > span:first-of-type, .nb-date-filter > span:first-of-type) { flex: 1 1 100%; font-size: 12.5px; font-weight: 600; color: var(--t-label); }
+.t-mobile .nb-date-filter { flex-wrap: wrap; row-gap: 6px; column-gap: 8px; align-items: center; }
+
+/* Notebook search takes the toolbar height without shrinking. */
+.t-mobile .nb-search > input { flex: 0 0 auto; height: var(--m-tool-h); font-size: var(--m-tool-fs); }
+
+/* Form labels: one style in every create, complete and edit sheet. */
+.t-mobile :is(.hp-popup, .m-sheet--form) :is(.hp-popup-label, .plan-form-sublabel, div:has(> .cat-picker-edit)) { font-size: 13px !important; font-weight: 600; color: var(--t-label); margin-bottom: 6px !important; }
+
+/* Page searches share the height of the controls beside them. */
+.t-mobile :is(.todo-filters > .todo-search-input, .st-find-input, .dk-search-input) { height: var(--m-inline-h); font-size: var(--m-inline-fs); }
+
+/* Sheet selects that stand alone in a field fill the width like the inputs above them. */
+.t-mobile :is(.hp-popup, .m-sheet--form) .plan-resource-copyfrom { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.t-mobile :is(.hp-popup, .m-sheet--form) .plan-resource-copyfrom > span { font-size: 12.5px; font-weight: 600; color: var(--t-label); }
+.t-mobile :is(.hp-popup, .m-sheet--form) .plan-resource-copyfrom > *:not(span),
+.t-mobile :is(.hp-popup, .m-sheet--form) .plan-form-sublabel + :is(.unit-picker, div):last-child > .unit-picker,
+.t-mobile :is(.hp-popup, .m-sheet--form) .plan-form-sublabel + .unit-picker:last-child { width: 100%; max-width: none; }
+.t-mobile :is(.hp-popup, .m-sheet--form) :is(.plan-resource-copyfrom, .plan-form-sublabel + .unit-picker:last-child) .unit-picker-select { width: 100%; }
+.t-mobile :is(.hp-popup, .m-sheet--form) :is(.plan-resource-copyfrom, .plan-form-sublabel + .unit-picker:last-child) .unit-picker-control { flex: 1 1 auto; width: 100%; min-width: 0; }
+.t-mobile :is(.hp-popup, .m-sheet--form) :is(.plan-resource-copyfrom, .plan-form-sublabel + .unit-picker:last-child) .unit-picker-select { justify-content: space-between; }
+
+/* Carets: one drawn chevron everywhere, right when closed, down when open or when it opens a sheet. */
+.t-mobile .t-chev { width: 12px; height: 12px; vertical-align: -1.5px; }
+.t-mobile :is(.unit-picker-caret, .st-dd-caret) { display: inline-flex; align-items: center; margin-left: 2px; color: var(--t-text-2); }
+.t-mobile .t-caret > .t-chev { width: 14px; height: 14px; }
+
+/* Commands are solid, choices are not: an unpicked option is a light tile, the picked one fills with its family. */
+.t-mobile :is(.dk-filter-btn, .dk-scope-btn, .st-filters .st-pill, .st-mass-panel .st-pill, .st-find-scopes .st-pill):not(.active) {
+  --t-key-bdr: rgba(74, 58, 61, 0.13);
+  background: var(--t-surface); border-color: transparent; color: var(--t-text);
+}
+.t-mobile :is(.dk-filter-btn, .dk-scope-btn, .st-filters .st-pill, .st-mass-panel .st-pill, .st-find-scopes .st-pill):not(.active):active { background: var(--t-surface-2); }
+
+/* One choice from a short row is a segmented track, like the Stats chart controls. */
+.t-mobile .todo-filter-seg { gap: 0; padding: 3px; border-radius: 10px; background: var(--t-surface); box-shadow: inset 0 0 0 1px var(--t-border-2); }
+.t-mobile .todo-filter-seg > button,
+.t-mobile .todo-filter-seg > button:hover { height: 30px; border: none !important; border-radius: 8px; background: none; box-shadow: none; color: var(--t-text-2); }
+.t-mobile .todo-filter-seg > button { position: relative; }
+.t-mobile .todo-filter-seg > button::after { content: ""; position: absolute; inset: -7px 0; }
+.t-mobile .todo-filter-seg > button.active,
+.t-mobile .todo-filter-seg > button.active:hover { background: var(--t-yellow); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+.t-mobile .res-search .todo-filter-seg > button.active { background: var(--t-clay); }
+
+/* Sort choices read as one joined list, its direction as a pair under it. */
+.t-mobile .m-sheet.m-sort-sheet .m-sheet-body { gap: 0 8px; }
+.t-mobile .m-sheet.m-sort-sheet .m-sheet-body > span { height: 14px; }
+.t-mobile .m-sheet.m-sort-sheet .dk-filter-btn { height: 44px; border-radius: 0; box-shadow: none; border: none !important; padding: 0 14px; text-align: left; font-size: 15px; }
+.t-mobile .m-sheet.m-sort-sheet .dk-filter-btn:has(+ .dk-filter-btn) { box-shadow: inset 0 -1px 0 var(--t-border); }
+.t-mobile .m-sheet.m-sort-sheet .m-sheet-body > .dk-filter-btn:first-child { border-radius: var(--t-r) var(--t-r) 0 0; }
+.t-mobile .m-sheet.m-sort-sheet .dk-filter-btn:has(+ span) { border-radius: 0 0 var(--t-r) var(--t-r); }
+.t-mobile .m-sheet.m-sort-sheet .m-sheet-body > span ~ .dk-filter-btn { border-radius: var(--t-r); text-align: center; box-shadow: none; }
+
+/* Picker tiles are one size: an odd last one stays in its column and a long name is cut. */
+.t-mobile :is(.hp-popup, .m-sheet--form, .st-mass-panel, .st-todo-expanded) div:has(> .picker-pill):not(.picker-days) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px !important; }
+.t-mobile :is(.hp-popup, .m-sheet--form, .st-mass-panel, .st-todo-expanded) div:has(> .picker-pill):not(.picker-days) > .picker-pill { height: var(--m-pill-h); padding: 0 10px; font-size: var(--m-pill-fs); max-width: none; min-width: 0; }
+
+/* Every sheet hangs its title, rows and fields from one left edge. */
+.t-mobile .m-sheet-title { padding: 0 0 12px; }
+.t-mobile .m-sheet--actions .m-sheet-title { padding: 0; margin-bottom: 8px; }
+.t-mobile .m-sheet--actions .card-menu-item { padding: 12px 0; }
+.t-mobile .m-sheet--create input { height: var(--m-field-h); font-size: var(--m-field-fs); }
+.t-mobile .m-sheet-actions > button { height: var(--m-action-h); font-size: var(--m-action-fs); }
+.t-mobile :is(.m-sheet .hp-settings-row .unit-picker, .m-sheet--merge .dk-order-select) > .unit-picker-control { flex: 1 1 auto; min-width: 0; }
+.t-mobile :is(.m-sheet .hp-settings-row .unit-picker, .m-sheet--merge .dk-order-select) .unit-picker-select { width: 100%; justify-content: space-between; }
+
+/* Date fields show a calendar so an empty one still reads as a date. */
+.t-mobile input[type="date"] {
+  padding-right: 30px !important;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239A8488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='5' width='17' height='15.5' rx='2.5'/><path d='M3.5 10h17M8 3v4M16 3v4'/></svg>") !important;
+  background-repeat: no-repeat !important; background-position: right 8px center !important; background-size: 16px 16px !important;
+}
+.t-mobile input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; }
+
+/* Unit and page pickers keep one width whatever is chosen in them. */
+.t-mobile .plan-todo-edit .unit-picker, .t-mobile .plan-todo-edit .unit-picker-control { width: 100%; min-width: 0; }
+.t-mobile .plan-todo-edit .unit-picker-select { flex: 1 1 auto; min-width: 0; max-width: none; justify-content: space-between; }
+.t-mobile :is(.hp-popup, .st-todo-expanded, .st-mass-panel) .unit-picker-value + .unit-picker-control { flex: 0 0 60%; min-width: 0; }
+.t-mobile :is(.hp-popup, .st-todo-expanded, .st-mass-panel) .unit-picker-control > .unit-picker-select { flex: 1 1 auto; min-width: 0; max-width: none; justify-content: space-between; }
+.t-mobile .hp-popup div:not(.plan-resource-copyfrom):has(> .unit-picker):has(> span:first-child) { display: grid !important; grid-template-columns: minmax(0, 1fr) 60%; }
+.t-mobile .hp-popup div:not(.plan-resource-copyfrom):has(> span:first-child) > .unit-picker > .unit-picker-control { flex: 1 1 auto; width: 100%; min-width: 0; }
+.t-mobile .hp-popup div:not(.plan-resource-copyfrom):has(> .unit-picker):has(> span:first-child) > span { font-size: 15px !important; }
+.t-mobile .st-todo-expanded :is(.unit-picker-value, .unit-picker-control > .unit-picker-select) { height: var(--m-field-h); }
+/* A tagged item that only offers removal stands as tall as the tiles beside it. */
+.t-mobile :is(.hp-popup, .m-sheet--form, .st-todo-expanded) .pill:has(button) { min-height: var(--m-pill-h); }
+.t-mobile :is(.hp-popup, .m-sheet--form, .st-mass-panel, .st-todo-expanded) .picker-pill-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A picked value uses its whole field, and a tile its whole width, before wrapping or cutting. */
+.t-mobile .unit-picker-select-label { max-width: none; min-width: 0; }
+.t-mobile .picker-pill-name { max-width: none; flex: 0 1 auto; }
+
+/* Notebook page rows in the Stats editor use the sheets' name and picker columns. */
+.t-mobile .st-todo-expanded div:has(> .unit-picker):has(> span:first-child) { display: grid !important; grid-template-columns: minmax(0, 1fr) 60%; }
+.t-mobile .st-todo-expanded div:has(> span:first-child) > .unit-picker > .unit-picker-control { flex: 1 1 auto; width: 100%; min-width: 0; }
+.t-mobile .st-todo-expanded div:has(> span:first-child) > .unit-picker .unit-picker-select { width: 100%; justify-content: space-between; }
+.t-mobile .st-todo-expanded div:has(> .unit-picker):has(> span:first-child) > span { font-size: 15px !important; }
+
+/* One size per kind: these sat a few pixels off the fields and buttons they belong with. */
+.t-mobile :is(.nb-card-body .nb-cc-deck, .st-todo-expanded) .unit-picker-select,
+.t-mobile .togo-recents .togo-label-input,
+.t-mobile .nb-page-meta-edit > input,
+.t-mobile .m-link-prompt > input { height: var(--m-field-h); font-size: var(--m-field-fs); box-sizing: border-box; }
+.t-mobile .hp-popup--todo > button.primary,
+.t-mobile .hp-popup-head > button,
+.t-mobile .t-merge-swap,
+.t-mobile .nb-page-meta-edit > button,
+.t-mobile .m-link-prompt > button,
+.t-mobile :is(.togo-id > button:not(.togo-icon-btn), .togo-recents li > .togo-btn-sm) { height: var(--m-action-h); font-size: var(--m-action-fs); }
+.t-mobile .st-mass-panel .st-panel-top button { font-size: var(--m-tool-fs); }
+.t-mobile .dk-media-item button { font-size: var(--m-tool-fs); }
+.t-mobile .m-sheet .unit-picker-row > .st-btn-sm, .t-mobile .m-sheet .unit-picker-addalt { height: var(--m-tool-h); font-size: var(--m-tool-fs); }
+.t-mobile .m-sheet .unit-picker-fieldrow > button.primary { height: var(--m-field-h); }
+.t-mobile .m-sheet.unit-picker-menu--words, .t-mobile .m-sheet .unit-picker-menu--words { width: auto; --unit-tail: 62px; }
+.t-mobile .unit-picker-wordshead { font-size: 13px; }
+.t-mobile .howto-nav > .howto-arrow { width: 28px; height: 28px; }
+
+/* Unpicked tiles look the same in New and Edit sheets. */
+.t-mobile :is(.plan-todo-edit, .plan-srs-settings) .picker-pill:not([class*="active-"]) { border-color: transparent; --t-key-bdr: rgba(74, 58, 61, 0.13); }
+
+/* New and Edit sheets of one item sit in the same place at the same size. */
+.t-mobile .hp-popup:has(> .m-sheet-grab) { max-height: calc(var(--vvh, 100dvh) - var(--sa-top) - 40px); }
+.t-mobile .hp-popup > .m-sheet-grab { margin-bottom: -16px; }
+.t-mobile .hp-popup:has(> .m-sheet-grab) > .hp-popup-actions { padding-top: 16px; gap: 10px; }
+
+/* A type badge alone on its line gets a title line's height, which leaves a gap. Beside a title nothing changes. */
+.t-mobile :is(.plan-resource-heading, .hp-resources-list .st-resource-card-head) { font-family: var(--t-font-title); font-size: var(--m-name); font-weight: 800; line-height: 1.3; }
+.t-mobile :is(.plan-resource-heading, .hp-resources-list .st-resource-card-head) > .st-resource-card-type { font-family: var(--t-font-body); }
+
+/* While typing on a page only the toolbar stays put. */
+.t-mobile.t-kb-open .nb-toolstack { top: -150px; }
+.t-mobile.t-kb-open .nb-card-creator:not(.open) { display: none; }
+.t-mobile .dk-new-card-row textarea, .t-mobile .dk-field textarea { min-height: 80px; }
+.t-mobile .dk-new-card-check input[type="checkbox"]:not(:checked, :disabled) { box-shadow: inset 0 0 0 1.5px var(--t-text); }
+
+/* A card's ... holds back only the title's first line. */
+.t-mobile :is(.landing-card:has(.landing-card-actions) .landing-card-name, .plan-todo-row > div:first-child, .plan-srs-name-wrap, .plan-resource-head) { padding-right: 0; }
+.t-mobile :is(.landing-card:has(.landing-card-actions) .landing-card-name, .plan-todo-row > div:first-child > div:first-child, .plan-srs-name-wrap, .plan-resource-heading)::before { content: ""; float: right; width: 36px; height: 24px; }
+
+/* Android moves a near tap onto a small button inside a card by itself, so a larger area on top of that took taps meant for the card */
+@supports not (-webkit-touch-callout: none) {
+  .t-mobile .hp-deck-row .t-open-arrow::after { content: none; }
+}

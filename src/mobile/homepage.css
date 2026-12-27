@@ -1,0 +1,236 @@
+.t-mobile .hp-home {
+  position: relative;
+  padding: 14px var(--t-page-pad) 20px;
+}
+
+.t-mobile .hp-greeting-row { align-items: center; margin-bottom: 18px; }
+.t-mobile .hp-greeting-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.t-mobile .hp-logo { display: none; }
+.t-mobile .hp-greeting { font-size: 28px; }
+.t-mobile .hp-date-row { display: flex; align-items: center; gap: 8px; }
+.t-mobile .hp-date { font-size: 13px; }
+.t-mobile .hp-refresh-round {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  margin-top: 0;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.t-mobile .hp-refresh-round::before { content: ""; position: absolute; inset: -7px; }
+.t-mobile .hp-refresh-round svg { width: 14px; height: 14px; display: block; }
+
+.t-mobile .hp-settings-version { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--t-border-2); text-align: center; font-size: 12.5px; font-weight: 600; color: var(--t-text-3); }
+
+.t-mobile .hp-plan-card { min-height: 0; padding: 14px 14px 10px var(--t-stripe-gutter); }
+.t-mobile .hp-plan-card-top { align-items: flex-start; gap: 10px; }
+.t-mobile .hp-plan-name { overflow-wrap: anywhere; }
+
+/* Due counts read as two aligned rows: count on the left, its breakdown on the right. */
+.t-mobile .hp-plan-idle-note { margin: 10px 0 0; }
+
+.t-mobile .hp-overlay { align-items: flex-end; bottom: var(--kb, 0px); padding: calc(var(--sa-top) + 24px) 0 0; box-sizing: border-box; }
+.t-mobile .hp-popup {
+  width: 100%;
+  max-height: 100%;
+  padding: 20px var(--t-page-pad) 0;
+  border-radius: 16px 16px 0 0;
+  overflow: hidden auto;
+  background: var(--t-surface);
+  box-shadow: 0 -6px 24px rgba(74, 58, 61, 0.22);
+}
+.t-mobile .hp-popup-title { font-size: 18px; }
+.t-mobile .hp-popup-head:not(:has(button)) { padding-bottom: 2px; }
+.t-mobile .hp-popup-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: auto calc(-1 * var(--t-page-pad)) 0;
+  padding: 12px var(--t-page-pad) var(--m-sheet-end);
+}
+/* Form pickers in these sheets sit in an even two-column grid. */
+.t-mobile :is(.hp-popup, .m-sheet--form) div:has(> .picker-pill):not(.picker-days) { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px !important; }
+.t-mobile :is(.hp-popup, .m-sheet--form) div:has(> .picker-pill):not(.picker-days) > .picker-pill { height: var(--m-pill-h); padding: 0 10px; font-size: var(--m-pill-fs); max-width: none; min-width: 0; }
+.t-mobile .hp-popup-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.t-mobile .hp-popup-actions button { width: 100%; min-width: 0; height: var(--m-action-h); margin: 0; padding: 0 6px; font-size: 14px; }
+.t-mobile .hp-popup-actions > span { margin: 0 !important; min-width: 0; }
+.t-mobile .hp-popup-actions > span > span { display: flex !important; }
+
+.t-mobile .hp-todo-row { padding-left: var(--t-stripe-gutter); }
+
+.t-mobile .hp-section-label { font-size: 24px; }
+.t-mobile .hp-todo-skip { position: relative; }
+.t-mobile .hp-todo-skip::before { content: ""; position: absolute; inset: -9px -6px; }
+
+.t-mobile .hp-deck-row {
+  grid-template-areas: "name pause" "counts counts";
+  padding-left: var(--t-stripe-gutter);
+}
+.t-mobile :is(.hp-deck-new, .hp-deck-review, .hp-deck-cram) { min-width: 0; font-size: 13px; }
+.t-mobile .hp-studied-label { font-size: 12px; font-weight: 600; color: var(--t-text-3); }
+
+.t-mobile .hp-session { padding: 12px var(--t-page-pad) 0; display: flex; flex-direction: column; }
+.t-mobile .hp-session-inner { width: 100%; flex: 1 0 auto; display: flex; flex-direction: column; }
+.t-mobile .hp-card-box {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 22px 18px;
+  min-height: 220px;
+}
+.t-mobile .hp-session-counts .pill { font-size: 12px; padding: 2px 8px; height: auto; }
+.t-mobile .hp-workspace { min-height: 72px; resize: none; scroll-margin-bottom: 84px; }
+.t-mobile .hp-timer-btn { position: relative; }
+.t-mobile .hp-timer-btn::before { content: ""; position: absolute; inset: -6px; }
+.t-mobile :is(.hp-session-inner > .hp-flip-btn, .hp-session-inner > .hp-grade-bar) {
+  order: 10;
+  position: sticky;
+  z-index: 3;
+  margin-top: auto;
+}
+.t-mobile .hp-session-inner > .hp-grade-bar {
+  bottom: 0;
+  margin: auto calc(-1 * var(--t-page-pad)) 0;
+  padding: 0 var(--t-page-pad) calc(var(--sa-bottom) + 12px);
+  background: var(--t-bg);
+  box-shadow: 0 -10px 0 var(--t-bg);
+}
+.t-mobile .hp-session-inner > .hp-flip-btn {
+  bottom: calc(var(--sa-bottom) + 12px);
+  margin-bottom: calc(var(--sa-bottom) + 12px);
+  min-height: 52px;
+  font-size: 16px;
+  box-shadow: var(--t-key-edge), 0 0 0 10px var(--t-bg), 0 40px 0 30px var(--t-bg);
+}
+.t-mobile .hp-grade-bar { gap: 8px; }
+.t-mobile .hp-grade-btn { min-height: 52px; }
+
+.t-mobile .hp-extra-add { position: relative; width: 30px; height: 30px; }
+.t-mobile .hp-extra-add::before { content: ""; position: absolute; inset: -5px; }
+.t-mobile .hp-timer-display { font-size: 14px; }
+
+.t-mobile .hp-footer-right { position: static; justify-content: center; }
+.t-mobile .app-nav .hp-settings { position: static; z-index: auto; }
+.t-mobile .app-nav button.hp-corner-btn,
+.t-mobile .app-nav button.hp-corner-btn:hover,
+.t-mobile .app-nav button.hp-corner-btn.open {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--t-btn);
+  border-color: var(--t-btn);
+  color: var(--t-btn-fg);
+  box-shadow: var(--t-key-edge);
+}
+.t-mobile .app-nav .m-help-btn { position: relative; font-size: 15px; font-weight: 700; }
+.t-mobile .app-nav :is(.hp-corner-btn, .m-help-btn)::before { content: ""; position: absolute; inset: -5px; }
+
+.t-mobile .m-sheet .hp-settings-menu {
+  position: static;
+  width: auto;
+  padding: 0;
+  gap: 14px;
+  background: none;
+  box-shadow: none;
+}
+.t-mobile .m-sheet .hp-settings-title { font-family: var(--t-font-head); font-size: 18px; }
+.t-mobile .m-sheet .hp-settings-subtitle { font-size: 15px; margin-top: 4px; }
+.t-mobile .m-sheet :is(.hp-settings-check, .hp-settings-row) { font-size: 15px; white-space: normal; gap: 10px; min-height: var(--t-hit); }
+.t-mobile .m-sheet .hp-settings-check input { width: 20px; height: 20px; flex-shrink: 0; }
+.t-mobile .m-sheet .hp-settings-row .unit-picker { flex-shrink: 0; }
+.t-mobile .m-sheet .hp-settings-step { width: 64px; }
+.t-mobile .m-sheet .hp-settings-label { width: 128px; }
+.t-mobile .m-sheet .hp-settings-row .unit-picker-select { height: var(--m-field-h); font-size: var(--m-field-fs); }
+.t-mobile .m-sheet .hp-settings-check { text-wrap: pretty; }
+
+.t-mobile .hp-todo-head { flex-wrap: wrap; row-gap: 6px; }
+.t-mobile .hp-todo-head > .hp-todo-text { flex: 1 1 150px; }
+.t-mobile .hp-todo-head > .hp-done-time { margin-left: auto; max-width: 100%; }
+.t-mobile .hp-session-status { flex-wrap: wrap; row-gap: 8px; }
+.t-mobile .hp-session-counts { flex-wrap: wrap; min-width: 0; }
+.t-mobile .hp-session-status > .hp-timer { margin-left: auto; }
+.t-mobile .hp-deck-gone-note { grid-column: 1 / -1; margin-top: 6px; }
+
+
+/* Toast on the left, the studied line low on the right like desktop. */
+.t-mobile .hp-toast-report { justify-content: space-between; align-items: flex-end; gap: 12px; margin: 0 0 14px; padding-bottom: 10px; }
+.t-mobile .hp-toast-sub { text-align: right; margin-left: auto; min-width: 0; }
+.t-mobile .hp-toast-disc, .t-mobile .hp-toast-slice { width: 46px; height: 46px; }
+.t-mobile .hp-toast-sub { font-size: 15px; line-height: 1.35; }
+
+/* Home: the date lives in the top bar beside its refresh button. */
+.t-mobile .hp-greeting-row:empty { display: none; }
+.t-mobile .hp-home > .hp-greeting-row:empty + * { margin-top: 0; }
+.t-mobile .app-nav .hp-refresh-round { width: 30px; height: 30px; }
+.t-mobile .app-nav .hp-refresh-round.stale { background: var(--t-orange, #c96a2b); }
+
+
+/* Study session: the workspace stays one line until used. */
+.t-mobile .hp-workspace:placeholder-shown:not(:focus) { min-height: 0; height: 38px; padding-top: 8px; padding-bottom: 8px; }
+.t-mobile .hp-grade-bar .hp-grade-btn { font-size: 16px; }
+.t-mobile .m-sheet .hp-settings-row .unit-picker { width: 164px; }
+.t-mobile .m-sheet .hp-settings-row .unit-picker-select { width: 100%; }
+
+/* Swap clears the grade bar's top shadow. */
+.t-mobile .hp-session-inner > .hp-swap-row { margin: 10px 0 18px; }
+
+/* Session: the timer row matches the one in the Todos header, over three even count pills. */
+.t-mobile .hp-session-status { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-self: stretch; gap: 10px; padding-right: 0; }
+.t-mobile .hp-session-status > .hp-timer { order: -1; width: 100%; margin: 0; justify-content: flex-end; }
+.t-mobile .hp-session-status .hp-timer-display { margin-right: 4px; font-size: 17px; }
+.t-mobile .hp-session-counts { margin-bottom: 4px; display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 8px; }
+.t-mobile .hp-session-counts .pill { justify-content: center; height: var(--m-info-h); padding: 0 8px; font-size: 13px; font-weight: 700; }
+
+/* The workspace is a field like any other until it is used. */
+.t-mobile .hp-workspace { border: 1px solid var(--t-border-2); border-radius: var(--t-r-input); font-size: 15px; }
+.t-mobile .hp-workspace:focus { border-color: var(--t-accent); box-shadow: 0 0 0 1px var(--t-accent); }
+.t-mobile .hp-workspace:placeholder-shown:not(:focus) { height: 40px; }
+
+/* Study text sits a step larger so one word holds its card. */
+.t-mobile .hp-card-box .card-field[style*="font-size: 26px"] { font-size: 32px !important; line-height: 1.3; }
+.t-mobile .hp-card-box .card-field[style*="font-size: 23px"] { font-size: 25px !important; line-height: 1.35; }
+
+/* Section totals stand close to the height of the timer buttons above them. */
+.t-mobile .hp-studied-today > :is(.hp-deck-new, .hp-deck-review) { display: inline-flex; align-items: center; height: var(--m-info-h); padding: 0 9px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.t-mobile .hp-studied-label { font-size: 13px; line-height: 1.1; white-space: nowrap; }
+.t-mobile .hp-studied-today { margin-left: auto; padding-left: 10px; }
+/* Short of room the studied group drops under "Decks" whole, never breaking its label */
+.t-mobile .hp-section-panel > div:has(> .hp-studied-today) { flex-wrap: wrap; row-gap: 6px; }
+.t-mobile .hp-studied-today > :is(.hp-deck-new, .hp-deck-review) { flex-shrink: 0; }
+.t-mobile .hp-timer > .hp-timer-btn { height: 26px; min-width: 52px; padding: 0 9px !important; justify-content: center; }
+.t-mobile .m-sheet .hp-settings-title { font-weight: 700; }
+
+/* Grades keep Flip's height, so turning a card moves nothing above them. */
+.t-mobile .hp-grade-bar .hp-grade-btn { height: 52px; min-height: 0; padding: 0 4px; gap: 0; justify-content: center; line-height: 1.25; }
+/* Swap shares the workspace's line on a flipped card, so nothing shifts to make room for it. */
+.t-mobile .hp-session-inner > .hp-swap-row { display: flex; justify-content: flex-end; height: 40px; margin: -52px 0 12px auto; width: 104px; }
+.t-mobile .hp-swap-row > span:first-child { display: none; }
+.t-mobile .hp-swap-row > .hp-swap-btn { flex: 1 1 0; height: 40px; padding: 0 4px; white-space: nowrap; }
+.t-mobile .hp-session-inner:has(> .hp-swap-row) > .hp-workspace { width: calc(100% - 112px); }
+.t-mobile .hp-session-inner > .hp-swap-row:has(> .hp-swap-btn--leech) { width: 140px; }
+.t-mobile .hp-session-inner:has(.hp-swap-btn--leech) > .hp-workspace { width: calc(100% - 148px); }
+.t-mobile .hp-workspace::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* An idle plan keeps its note behind a small amber (!) after its streak. */
+.t-mobile .m-idle-tip { flex-shrink: 0; margin-left: 1px; display: inline-flex; }
+.t-mobile .m-info-btn--alert { width: 17px; height: 17px; border: none; background: var(--t-amber); color: var(--t-accent-fg); font-size: 11.5px; }
+.t-mobile .m-info-btn--alert::before { inset: -12px; }
+.t-mobile .m-info-btn--alert:active { background: var(--t-amber-dk); }
+
+/* A narrow phone keeps the help button beside a setting on screen. */
+@media (min-width: 351px) and (max-width: 380px) {
+  .t-mobile .m-sheet .hp-settings-row .unit-picker { width: 154px; }
+  .t-mobile .m-sheet .hp-settings-row .unit-picker-select { padding-left: 10px; padding-right: 8px; }
+}
+
+.t-mobile .hp-session-status > .hp-timer { grid-row: 1; grid-column: 1; width: auto; justify-self: end; }

@@ -1,0 +1,170 @@
+/* Striped cards: one anatomy on every page.
+   Text starts 14px past the stripes, 14px from the top, and the top-right slot holds the row's action. */
+.t-mobile :is(.landing-card, .hp-plan-card, .st-resource-card, .st-item-bar, .hp-todo-row, .hp-free-todo-option, .hp-deck-row, .plan-srs-row, .plan-srs-add, .plan-resource-row, .plan-resource-add, .plan-todo-form, .plan-todo-row, .plan-todo-edit) {
+  --t-stripe-gutter: calc(6 * var(--t-stripe-u) + 14px);
+}
+.t-mobile :is(.hp-free-todo-option, .st-item-bar) { --t-stripe-gutter: calc(6 * var(--t-stripe-u) + 10px); }
+.t-mobile :is(.landing-card, .hp-plan-card, .hp-todo-row, .hp-deck-row, .plan-srs-row, .plan-resource-row, .plan-todo-row, .hp-resources-list .st-resource-card) {
+  padding: 14px 12px 12px var(--t-stripe-gutter);
+}
+
+/* Card names: one line height so every first line sits at the same height. */
+.t-mobile :is(.hp-todo-text, .plan-resource-name, .plan-srs-name, .hp-deck-name, .st-resource-card-name) { line-height: 1.3; }
+.t-mobile .plan-todo-row > div:first-child > div:first-child { line-height: 1.3; }
+.t-mobile :is(.landing-card-actions, .plan-srs-name-wrap > .card-menu) { top: 11px; }
+
+/* A linked deck's star leads its name. */
+.t-mobile .landing-card-name > .dk-plan-star { display: inline-block; width: 22px; margin-right: 6px; vertical-align: -3px; }
+.t-mobile .landing-card-name > .dk-plan-star svg { display: block; }
+
+/* Home plan card: the landing stat grid, four columns, category dots underneath. */
+.t-mobile .hp-plan-card { gap: 0; }
+/* Todos due and cards due on one line, each count in its family colour, grey at zero or when the plan is done */
+.t-mobile .m-plan-due { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 18px; row-gap: 2px; margin-top: 8px; font-size: 15px; font-weight: 600; color: var(--t-text-2); }
+.t-mobile .m-plan-due b { margin-right: 3px; font-family: var(--t-font-head); font-size: var(--m-name); font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.t-mobile .m-plan-due-todos b { color: var(--t-yellow); }
+.t-mobile .m-plan-due-cards b { color: var(--t-blue); }
+/* Zeros keep their colour; a finished plan turns every number green */
+.t-mobile .m-plan-due.is-done b { color: var(--t-green); }
+/* A Home plan's circles sit like every card's, about 17px under the title's baseline and 13px over the counts */
+.t-mobile .hp-plan-card > .hp-plan-cats { margin-top: 11px; }
+.t-mobile .hp-plan-cats + .m-plan-due { margin-top: 11px; }
+
+/* Todo cards: attachments under the name, small category discs in the bottom-left corner. */
+.t-mobile .plan-todo-row { display: flex; flex-direction: column; position: relative; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) > .todo-section-row { order: 5; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) > .todo-section-row .todo-section-pills > span { gap: 4px !important; }
+
+/* A deck's category discs sit right under its name, like a todo's. */
+
+/* Todo rows: name block on top, then categories, then attachments, all on one left edge. */
+.t-mobile :is(.hp-todo-row, .plan-todo-row) .todo-section { margin-top: 10px; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) .todo-section-row .todo-section { margin-top: 8px; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) .todo-section-row + .todo-section { margin-top: 10px; }
+.t-mobile .plan-todo-row > div:first-child > div:last-child { position: absolute; top: 11px; right: 12px; }
+.t-mobile .plan-todo-row > div:first-child { padding-right: 36px; }
+
+/* Home todo: the checkbox leads the first line and the name wraps under it, as on desktop. */
+.t-mobile .hp-todo-head { flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+.t-mobile .hp-todo-head > .hp-todo-text { flex: 1 1 auto; }
+.t-mobile .hp-todo-check { top: -2px; margin: 0 9px 0 0; }
+.t-mobile .m-todo-name { min-width: 0; overflow-wrap: anywhere; }
+/* Resource cards: name on top, notes under it, type as a tag beside the name, on Home and Plans alike. */
+.t-mobile :is(.st-resource-card-notes, .plan-resource-notes) { margin-top: 8px; font-size: 13px; line-height: 1.4; }
+.t-mobile .plan-resource-head { padding-right: 34px; position: relative; }
+.t-mobile .plan-resource-actions { position: absolute; top: -3px; right: 0; }
+/* Row actions in the top-right slot never make the name line taller. */
+.t-mobile :is(.plan-todo-row, .hp-todo-head) :is(.card-menu, .hp-todo-skip) { margin-top: -2px; margin-bottom: -6px; }
+
+
+/* Attachments inside an expanded Stats entry are compact chips, not full cards. */
+.t-mobile .st-todo-expanded :is(.st-resource-card, .st-item-bar) { --t-stripe-gutter: calc(6 * var(--t-stripe-u) + 10px); padding: 9px 12px 9px var(--t-stripe-gutter); }
+
+/* Stats deck names wrap like every other card name. */
+.t-mobile .st-deck-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }
+
+/* Skip is a small button beside the name. */
+.t-mobile :is(.hp-todo-head, .hp-deck-row) .hp-todo-skip { height: 30px; min-height: 0; min-width: 50px; justify-content: center; padding: 0 8px !important; }
+
+/* Every card ends with the same footer: facts on the left, time on the right. */
+.t-mobile .m-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--m-foot-line); }
+.t-mobile .m-foot-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0.35em; min-width: 0; min-height: var(--m-info-h); font-size: min(14px, 3.75vw); font-weight: 600; line-height: 1.35; color: var(--t-text-2); }
+.t-mobile .m-foot-facts > span { min-width: 0; overflow-wrap: anywhere; }
+.t-mobile .m-foot-facts:has(> .m-fact-cut) { flex-wrap: nowrap; }
+.t-mobile .m-foot-facts > .m-fact-cut { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.t-mobile .m-foot-facts b { font-weight: 800; color: var(--stat-c, var(--t-title)); font-variant-numeric: tabular-nums; }
+.t-mobile .m-foot-lead { margin-right: 0.3em; color: var(--t-text-3); }
+.t-mobile .m-foot-time { flex-shrink: 0; color: var(--t-green); font-size: min(14px, 3.75vw); font-weight: 800; line-height: 1.35; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t-mobile .m-foot-time.idle { color: var(--t-text-3); }
+/* Every bottom row keeps 12px over and under its text: rule, 12, text, 12, card edge */
+.t-mobile :is(.hp-plan-card, .hp-deck-row, .hp-todo-row, .plan-todo-row, .plan-srs-row, .plan-resource-row, .landing-card, .hp-resources-list .st-resource-card):has(.m-foot) { padding-bottom: 8px; }
+/* A fixed row, or a deck without categories pulls its footer up into their place. */
+.t-mobile :is(.hp-deck-row, .plan-srs-row) > .m-foot { grid-area: 5 / 1 / auto / -1; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) > .m-foot { order: 6; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) > .todo-section-row:has(> .m-attach-toggle) + .m-foot { margin-top: 5px; padding-top: 0; border-top: none; }
+
+/* Todo attachments are one row under the categories, in one place however many there are. */
+.t-mobile .todo-section-row:has(> .m-attach-toggle) { flex-direction: column; width: auto; align-self: stretch; }
+.t-mobile .m-attach-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; height: auto; min-height: 0; margin: 10px 0 -2px; padding: 12px 0 0;
+  background: none; border: none; border-top: 1px solid var(--m-foot-line); border-radius: 0; box-shadow: none;
+  font-weight: 600; color: var(--t-text-2);
+}
+.t-mobile :is(.hp-todo-row, .plan-todo-row):has(.m-attach-toggle):not(:has(.m-foot)) { padding-bottom: 11px; }
+.t-mobile .m-attach-toggle:hover, .t-mobile .m-attach-toggle:active { background: none; border-color: var(--m-foot-line); color: var(--t-text-2); transform: none; }
+.t-mobile .m-attach-counts { display: flex; flex-wrap: wrap; gap: 2px 0.35em; min-width: 0; text-align: left; }
+.t-mobile .m-attach-counts b { font-weight: 800; color: var(--stat-c); }
+.t-mobile .m-attach-toggle .t-caret { flex-shrink: 0; color: var(--t-todo-ink); opacity: 1; }
+.t-mobile .m-attach-list { display: flex; flex-direction: column; gap: 8px; margin-top: 13px; padding-bottom: 3px; }
+/* Attachment bars are the same on a todo card and in an open Stats entry. */
+.t-mobile :is(.m-attach-list, .st-todo-expanded) .st-item-bar { --t-stripe-u: 5px; min-height: 40px; padding: 7px 10px 7px var(--t-stripe-gutter); }
+.t-mobile :is(.m-attach-list .st-item-bar-name, .st-todo-expanded :is(.st-item-bar-name, .st-resource-card-name)) { font-size: 16px; font-weight: 600; }
+.t-mobile :is(.m-attach-list .st-item-bar, .st-todo-expanded :is(.st-item-bar, .st-resource-card)) { border: 1px solid var(--t-border-2); }
+.t-mobile .st-todo-expanded .st-item-bars { gap: 8px; }
+.t-mobile .st-todo-expanded .st-resource-card { min-height: 40px; padding: 7px 10px 7px var(--t-stripe-gutter); }
+
+
+/* Card text runs a step larger so cards read at arm's length. */
+/* Every striped card's name is one size. */
+.t-mobile :is(.landing-card-name, .hp-plan-name) { font-size: var(--m-name); line-height: 1.2; }
+.t-mobile :is(.hp-todo-text, .plan-resource-name, .plan-srs-name, .hp-deck-name, .st-deck-name, .st-todo-text, .hp-resources-list .st-resource-card-name) { font-size: var(--m-name); line-height: 1.3; }
+.t-mobile .plan-todo-row > div:first-child > div:first-child { font-size: var(--m-name) !important; line-height: 1.3; }
+.t-mobile .m-attach-toggle { font-size: min(14px, 3.75vw); }
+.t-mobile :is(.hp-todo-text, .hp-deck-name-wrap) .hp-todo-skip { font-family: var(--t-font-body); letter-spacing: normal; }
+.t-mobile :is(.st-resource-card-notes, .plan-resource-notes) { font-size: 14.5px; }
+.t-mobile :is(.pill, .st-pill-tag, .st-meta-pill) { font-size: 12.5px; }
+.t-mobile .st-todo-expanded :is(.st-resource-card, .st-item-bar) { --t-stripe-u: 5px; }
+
+/* Skip sits in the name's own corner, so a long name runs full width under it. */
+.t-mobile .m-todo-name { display: inline; }
+.t-mobile :is(.m-todo-name, .hp-deck-name-wrap) > .hp-todo-skip { float: right; height: 26px; margin: 0 0 -6px 10px; }
+.t-mobile :is(.hp-todo-head, .hp-deck-row) .hp-todo-skip, .t-mobile :is(.hp-todo-head, .hp-deck-row) .hp-todo-skip:is(:hover, :active) { min-width: 0; padding: 0 !important; background: none; border: none; box-shadow: none; color: var(--t-accent-h); font-size: 14px !important; font-weight: 700; filter: none; }
+.t-mobile :is(.hp-todo-head, .hp-deck-row) .hp-todo-skip:active { opacity: 0.6; }
+.t-mobile .hp-deck-row .hp-deck-skip, .t-mobile .hp-deck-row .hp-deck-skip:is(:hover, :active) { color: var(--t-blue); }
+/* The name takes the whole first row, so Skip reaches the edge a todo's does */
+.t-mobile .hp-deck-name-wrap { grid-column: 1 / -1; }
+/* A greyed deck keeps its Unskip at full strength */
+.t-mobile .hp-deck-row--idle .hp-deck-name-wrap { opacity: 1; }
+.t-mobile .hp-deck-row--idle .hp-deck-name-wrap > :not(.hp-deck-skip) { opacity: 0.5; }
+.t-mobile :is(.hp-deck-name, .plan-srs-name, .landing-card-name, .hp-plan-name, .st-todo-text, .st-deck-name) { text-wrap: pretty; }
+
+/* A check or star leads the first line of a name, which then wraps under it. */
+.t-mobile .hp-plan-name-row { display: block; }
+.t-mobile .hp-plan-name-row > .hp-plan-name { display: inline; }
+.t-mobile .hp-plan-name-row > .hp-plan-check { display: inline-block; vertical-align: -2px; margin-right: 9px; }
+
+
+/* A resource's type is a tag after its name, on the next line when there is no room. */
+.t-mobile .st-resource-card-type { max-width: 100%; box-sizing: border-box; padding: 2px 8px; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.t-mobile :is(.hp-resources-list .st-resource-card, .plan-resource-row) .st-resource-card-type { padding: 2px 7px; font-size: 11.5px; vertical-align: 0.34em; }
+
+/* With no amount to show, the time still takes the amount's line, on the right. */
+.t-mobile .m-foot--bare { justify-content: flex-end; }
+.t-mobile .m-foot--bare > .m-foot-facts { display: none; }
+
+/* Phones have no hover, so the stripes rest at the full color a hover would bring. */
+.t-mobile :is(.landing-card, .hp-plan-card, .st-resource-card, .st-item-bar, .hp-todo-row, .hp-free-todo-option, .hp-deck-row, .plan-srs-row, .plan-resource-row, .plan-todo-row, .plan-todo-edit) { --t-stripe: var(--t-stripe-hi) !important; }
+.t-mobile .hp-todo-row.skipped { --t-stripe-hi: var(--sk-stripe); }
+.t-mobile .hp-todo-row.skipped .m-todo-days { opacity: 0.5; }
+
+/* Everything under a name sits as close to it as the Home plan card's counts. */
+.t-mobile .landing-card-name + .m-foot { margin-top: 9px; }
+.t-mobile .todo-section-row:has(> .m-todo-days) { flex-direction: column; }
+.t-mobile .m-todo-days { margin-top: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--t-text-3); }
+
+/* An arrow never wraps to a line of its own. */
+.t-mobile .t-name-end + .st-resource-card-gap { word-spacing: 0; }
+.t-mobile .t-name-end > .t-open-arrow { display: inline; margin-left: 5px; vertical-align: baseline; }
+.t-mobile .m-item-line { flex: 1 1 auto; min-width: 0; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.t-mobile .m-item-line .st-item-bar-name { white-space: inherit; overflow: visible; }
+
+/* Categories are lettered circles right under the title, on decks in their own grid row */
+.t-mobile .m-cat-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 11.5px; }
+.t-mobile .hp-deck-row:has(> .m-cat-row) { grid-template-areas: "name pause" "cats cats" "counts counts"; }
+.t-mobile .plan-srs-row:not(.editing):has(> .m-cat-row) { grid-template-areas: "name" "cats" "queue"; }
+/* Circles sit like the desktop plan card's: about 17px under the title's baseline, about 13px over the next line's top */
+.t-mobile :is(.hp-deck-row, .plan-srs-row) > .m-cat-row { grid-area: cats; margin-bottom: 5.25px; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) > .m-cat-row { margin-bottom: 0; }
+.t-mobile :is(.hp-todo-row, .plan-todo-row) > .m-cat-row + .todo-section-row > .m-todo-days { margin-top: 6.25px; }
+.t-mobile :is(.hp-todo-row.skipped, .hp-deck-row--idle) > .m-cat-row { opacity: 0.5; }

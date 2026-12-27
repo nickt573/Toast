@@ -1,0 +1,58 @@
+/* Drawn symbols take the size and color of the text around them. */
+.t-mobile .m-glyph { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; flex-shrink: 0; overflow: visible; }
+.t-mobile .nb-tb-btn:is(.record, .stop) > .m-glyph { margin-right: 5px; }
+
+/* iPhones center the date and dim locked fields unless told otherwise. */
+.t-mobile input[type="date"] { -webkit-appearance: none; appearance: none; text-align: left; }
+.t-mobile input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
+:where(.t-mobile) :is(input, textarea):disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+:where(.t-mobile) a { -webkit-touch-callout: none; }
+
+/* iPhones lay the keyboard over the page, so the page ends where the keyboard starts. */
+.t-mobile .app-shell { height: calc(100% - var(--kb, 0px)); }
+
+/* Pages with their own background would cover the line under the header and above the tabs. */
+.t-mobile :is(.m-topbar, .m-tabbar) { position: relative; z-index: 10; }
+
+/* Sheets end just above the home bar, which the keyboard covers when it is open. */
+.t-mobile { --m-sheet-end: max(calc(var(--sa-bottom) + 4px), 14px); }
+.t-mobile.t-kb-open { --sa-bottom: 0px; }
+/* The bar a hardware keyboard brings covers the bottom of a sheet. */
+.t-mobile.t-kb-bar { --m-sheet-end: 66px; }
+
+/* A focused field stops clear of the buttons pinned under it. */
+.t-mobile :is(input, textarea) { scroll-margin: 40px 0 20px; }
+.t-mobile :is(.hp-popup, .m-sheet) :is(input, textarea) { scroll-margin: 64px 0 80px; }
+
+/* Narrow phones stack categories three to a row so an amount's words stay whole. */
+@media (max-width: 380px) {
+  .t-mobile .st-todo-summary-cats.m-beside-unit { --m-per-row: 3 !important; }
+}
+
+/* Display Zoom leaves 320px, where a few rows need tighter parts. */
+@media (max-width: 350px) {
+  .t-mobile .st-todo-summary, .t-mobile .st-todo-summary-meta { gap: 12px; }
+  .t-mobile .st-todo-summary-cats { --m-per-row: 5; }
+  .t-mobile .m-topbar .app-nav-actions { gap: 6px; }
+  .t-mobile .m-topbar .app-nav-title-text { font-size: 15px; }
+  .t-mobile .m-topbar .app-nav-logo { width: 30px; height: 30px; margin-right: 6px; }
+  .t-mobile .m-topbar .app-nav-title-slot { letter-spacing: -0.01em; }
+  .t-mobile .hp-toast-sub { font-size: 13.5px; }
+  .t-mobile .st-tabs > .st-tab { font-size: 13px; padding-left: 4px; padding-right: 4px; }
+  .t-mobile .st-tabs .t-summary-chip > .t-summary-part, .t-mobile .st-tabs .st-count-box > .st-count-part { font-size: 10px; padding: 0 4px; }
+  .t-mobile .st-tabs > :is(.m-tabs-glance, .st-tabs-slot) { padding-left: 2px; }
+  .t-mobile :is(.st-filters, .m-sheet) :is(.st-pill, .st-btn-sm, .dk-filter-btn) { padding-left: 2px !important; padding-right: 2px !important; font-size: 12px !important; }
+  .t-mobile input[type="date"]:not([value=""]) { padding-right: 6px !important; background-image: none !important; }
+  .t-mobile .dk-media-actions:has(> .t-rec-time) { grid-template-columns: auto auto minmax(28px, 1fr); gap: 6px; }
+  .t-mobile .dk-media-actions:has(> .t-rec-time) > button { padding: 0 8px; font-size: 12px; }
+  .t-mobile .st-table col:nth-child(-n+3) { width: 36px; }
+  .t-mobile .st-table col:nth-child(6) { width: 72px; }
+  .t-mobile .st-table col:nth-child(7) { width: 52px; }
+  .t-mobile .st-table td.st-date-cell { font-size: 11px; }
+  .t-mobile .m-sheet .hp-settings-label { width: 96px; }
+  .t-mobile .m-sheet .hp-settings-row .unit-picker { width: 148px; }
+  .t-mobile .m-sheet .hp-settings-row .unit-picker-select { padding-left: 9px; padding-right: 9px; font-size: 14px; }
+  .t-mobile .m-sheet .hp-settings-step { width: 52px; }
+  .t-mobile .m-sheet .hp-settings-step ~ span { white-space: nowrap; }
+  .t-mobile .m-sheet .hp-settings-row { font-size: 14px; }
+}

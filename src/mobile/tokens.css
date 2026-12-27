@@ -1,0 +1,100 @@
+.t-mobile {
+  /* Phone control tiers: every control family maps to one of these. */
+  --m-field-h: 40px; --m-field-fs: 15px;
+  --m-action-h: 36px; --m-action-fs: 14px;
+  --m-inline-h: 32px; --m-inline-fs: 13px;
+  --m-tool-h: 28px; --m-tool-fs: 12.5px;
+  --m-info-h: 26px;
+  /* Every striped card's name. */
+  --m-name: 21px;
+  /* The faint rule over every card's bottom zone */
+  --m-foot-line: color-mix(in srgb, var(--t-text) 10%, transparent);
+  --m-btn-bar: #F3D9C8;
+  --m-pill-h: 34px; --m-pill-fs: 13px;
+}
+.t-mobile {
+  --sa-top: env(safe-area-inset-top);
+  --sa-bottom: env(safe-area-inset-bottom);
+  --sa-left: env(safe-area-inset-left);
+  --sa-right: env(safe-area-inset-right);
+
+  --t-page-pad: 14px;
+  --t-title-size: 21px;
+  --t-bar-gap: 14px;
+  --t-list-gap: 10px;
+  --t-tabbar-h: 60px;
+  --t-hit: 40px;
+
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.t-mobile body,
+.t-mobile #root {
+  font-size: 14px;
+  overscroll-behavior: none;
+}
+
+:where(.t-mobile) :is(button, a, input, select, textarea, label) {
+  touch-action: manipulation;
+}
+
+:where(.t-mobile) button {
+  font-size: 13px;
+  padding: 6px 12px;
+  -webkit-touch-callout: none;
+}
+
+:where(.t-mobile) :is(input, select, textarea) {
+  font-size: 15px;
+}
+
+:where(.t-mobile) img { -webkit-touch-callout: none; }
+
+.t-mobile *::-webkit-scrollbar { width: 0; height: 0; }
+.t-mobile :is(.plans-scroll, .landing-body, .dk-list, .nb-list, .togo-body, .st-body) { padding-right: var(--t-page-pad); }
+.t-mobile .hp-root { padding-left: 0; }
+
+.t-mobile input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.t-mobile input[type="number"]::-webkit-inner-spin-button,
+.t-mobile input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.t-mobile input[type="date"][value=""]:not(:focus),
+.t-mobile input[type="date"][value=""]:not(:focus)::-webkit-datetime-edit,
+.t-mobile input[type="date"][value=""]:not(:focus)::-webkit-datetime-edit-fields-wrapper { color: transparent; }
+
+.t-mobile :is(.togo-icon-btn, .t-open-arrow, .unit-picker-clear, .dk-date-clear, .unit-picker-arrow) { position: relative; }
+.t-mobile :is(.togo-icon-btn, .t-open-arrow, .unit-picker-clear, .dk-date-clear, .unit-picker-arrow)::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.t-mobile :is(.app-nav-back, .app-nav .t-summary-btn, .app-nav .t-add-btn, .plan-section-add, .t-add-btn) { position: relative; }
+.t-mobile :is(.app-nav-back, .app-nav .t-summary-btn, .app-nav .t-add-btn)::before { content: ""; position: absolute; inset: -7px; }
+.t-mobile :is(.plan-section-add, .t-add-btn)::before { content: ""; position: absolute; inset: -8px; }
+.t-mobile #root button:where(.howto-arrow, .dk-anki-arrow, .t-arrow, .hp-similar-nav > button, .nb-page-nav > button) { position: relative; }
+.t-mobile #root button:where(.howto-arrow, .dk-anki-arrow, .t-arrow, .hp-similar-nav > button, .nb-page-nav > button)::before { content: ""; position: absolute; inset: -11px; }
+.t-mobile input[type="checkbox"] { position: relative; }
+.t-mobile input[type="checkbox"]::before { content: ""; position: absolute; inset: -12px; }
+.t-mobile .nb-page-jump { height: var(--m-tool-h); width: 56px; font-size: var(--m-tool-fs); }
+
+/* Small buttons keep a finger sized target around them. */
+.t-mobile :is(.dk-editor-topbar, .dk-media-item, .dk-media-actions, .m-nb-audio, .nb-page-audio) button { position: relative; }
+.t-mobile :is(.dk-editor-topbar, .dk-media-actions, .m-nb-audio, .nb-page-audio) button::before { content: ""; position: absolute; inset: -6px 0; }
+.t-mobile .dk-media-item button::before { content: ""; position: absolute; inset: -4px -3px; }
+
+/* Bigger touch areas around small controls, with nothing drawn differently. */
+.t-mobile .audio-seek::before { content: ""; position: absolute; inset: -17px 0; }
+.t-mobile :is(.dk-media-grip, .cat-editor-dot, .unit-picker-swap, .unit-picker-del, .nb-date-clear, .st-dd-dot, .unit-picker-addalt, .unit-picker-row > .st-btn-sm, .st-dd-bulk .st-btn-sm, .nb-cc-deck .unit-picker-select, .howto-done) { position: relative; }
+.t-mobile .dk-media-grip::before { content: ""; position: absolute; inset: -11px -9px; }
+.t-mobile :is(.cat-editor-dot, .unit-picker-swap, .unit-picker-del, .nb-date-clear, .howto-close)::before { content: ""; position: absolute; inset: -9px -7px; }
+.t-mobile :is(.unit-picker-addalt, .unit-picker-row > .st-btn-sm, .st-dd-bulk .st-btn-sm, .howto-done)::before { content: ""; position: absolute; inset: -7px -3px; }
+.t-mobile :is(.st-dd-dot, .nb-cc-deck .unit-picker-select)::before { content: ""; position: absolute; inset: -4px 0; }
+.t-mobile :is(.dk-filter-toggle, .dk-select-toggle, .dk-scope-btn, .dk-bulk-btn, .st-filters .st-pill, .st-panel-top > button, .st-find-open, .st-dd-btn, .nb-toolbar .nb-tb-btn:not(.record), .nb-toolbar .unit-picker-select, .st-plan-pick .unit-picker-select) { position: relative; }
+.t-mobile :is(.dk-filter-toggle, .dk-select-toggle, .dk-scope-btn, .dk-bulk-btn, .st-filters .st-pill, .st-panel-top > button, .st-find-open, .st-dd-btn, .nb-toolbar .nb-tb-btn:not(.record), .nb-toolbar .unit-picker-select, .st-plan-pick .unit-picker-select)::before { content: ""; position: absolute; inset: -6px 0; }
+
+/* Neighbours keep their own side, so one never takes the other's edge. */
+.t-mobile #root button.st-find-arrow::before, .t-mobile #root .hp-similar-nav > button::before { inset: -11px -3px; }
+.t-mobile .unit-picker-arrow::after { inset: -8px -2px; }
+.t-mobile .dk-date-clear::after { inset: -8px -8px -8px -2px; }

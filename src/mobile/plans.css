@@ -1,0 +1,23 @@
+.t-mobile .plan-disable-toggle { display: none; }
+
+.t-mobile .plan-srs-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "queue"; row-gap: 0; }
+.t-mobile .plan-srs-row.editing { grid-template-areas: "name" "settings"; }
+.t-mobile .plan-srs-name-wrap .card-menu { margin-left: auto; }
+.t-mobile .plan-srs-queue-line { display: block; }
+.t-mobile .plan-srs-count { font-size: 12px; padding: 2px 7px; }
+.t-mobile :is(.plan-srs-settings, .plan-srs-settings-fields) { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.t-mobile .plan-srs-settings-cats { grid-column: 1 / -1; }
+.t-mobile .plan-srs-settings-label { flex-direction: column; align-items: stretch; gap: 4px; font-size: 13px; font-weight: 600; color: var(--t-label); }
+.t-mobile .plan-srs-settings-label:has(input[type="checkbox"]) { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 8px; }
+.t-mobile .plan-srs-settings-input { width: 100%; margin-left: 0; height: var(--m-field-h); }
+.t-mobile .plan-srs-edit-actions { grid-column: 1 / -1; margin-left: 0; }
+.t-mobile .plan-srs-edit-actions > button { flex: 1 1 0; height: var(--m-action-h); font-size: 14px; }
+
+.t-mobile .todo-filters { gap: 8px; }
+.t-mobile .todo-search-input { flex: 1 1 100%; width: auto; height: var(--m-inline-h); font-size: var(--m-inline-fs); padding: 0 10px; }
+.t-mobile .todo-filter-seg { flex: 1 1 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.t-mobile .todo-filter-seg > button { height: var(--m-tool-h); padding: 0; font-size: var(--m-tool-fs); }
+/* The category pick shares the search's line, at its right end */
+.t-mobile .todo-filters:has(> .plan-cat-filter) > .todo-search-input { flex: 1 1 0; order: -2; }
+.t-mobile .todo-filters > .plan-cat-filter { order: -1; width: 140px; }
+.t-mobile .plan-cat-filter .st-dd-btn { height: var(--m-inline-h); font-size: var(--m-inline-fs); }

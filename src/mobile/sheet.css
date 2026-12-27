@@ -1,0 +1,221 @@
+.t-mobile .m-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  background: rgba(26, 18, 8, 0.45);
+  animation: m-fade 0.16s ease-out;
+}
+
+.t-mobile .m-sheet.m-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: auto;
+  bottom: var(--kb, 0px);
+  z-index: 920;
+  width: auto;
+  max-width: none;
+  max-height: calc(var(--vvh, 100dvh) - var(--sa-top) - 40px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0 var(--t-page-pad) var(--m-sheet-end);
+  overflow: hidden;
+  background: var(--t-surface);
+  border: none;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -6px 24px rgba(74, 58, 61, 0.22);
+  transition: transform 0.18s ease-out;
+  animation: m-rise 0.2s ease-out;
+}
+.t-mobile.t-kb-open .m-sheet.m-sheet { padding-bottom: 10px; }
+
+.t-mobile .m-sheet-grab {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: 9px 0 12px;
+  margin: 0 calc(-1 * var(--t-page-pad));
+  touch-action: none;
+}
+.t-mobile .m-sheet-grab span {
+  width: 38px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--t-border-3);
+}
+
+.t-mobile .m-sheet-title {
+  flex-shrink: 0;
+  padding: 0 2px 10px;
+  font-family: var(--t-font-head);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--t-title);
+}
+
+.t-mobile .m-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+@keyframes m-rise { from { transform: translateY(40px); opacity: 0.4; } }
+@keyframes m-fade { from { opacity: 0; } }
+
+/* Pickers and select lists */
+.t-mobile .m-sheet .unit-picker-menu {
+  position: static;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.t-mobile .m-sheet .unit-picker-menu::after { content: none; }
+.t-mobile .m-sheet .unit-picker-list { max-height: none; overflow: visible; gap: 2px; }
+.t-mobile .m-sheet .unit-picker-form { max-height: none; overflow-x: hidden; }
+.t-mobile .m-sheet .unit-picker-search { font-size: 15px; padding: 9px 12px; margin-bottom: 4px; }
+.t-mobile .m-sheet .unit-picker-opt {
+  min-height: var(--t-hit);
+  padding: 10px 12px;
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.t-mobile .m-sheet .unit-picker-grouphead { padding: 10px 12px 4px; font-size: 15px; }
+.t-mobile .m-sheet .unit-picker-hint { font-size: 14px; padding: 10px 12px; }
+
+.t-mobile .m-opt-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 400;
+  font-style: italic;
+  white-space: normal;
+  color: var(--t-text-3);
+}
+
+/* Row action menus */
+.t-mobile .m-sheet--actions .m-sheet-body { gap: 0; }
+.t-mobile .m-sheet--actions .card-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 48px;
+  justify-content: center;
+  padding: 12px 6px;
+  font-size: 16px;
+}
+.t-mobile .m-sheet--actions .card-menu-item:disabled { color: var(--t-text-3); opacity: 1; }
+
+/* Stats summary and long tips */
+.t-mobile .m-summary-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 6px 0 10px; }
+.t-mobile .m-summary-stat { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 4px 2px; text-align: center; }
+.t-mobile .m-summary-stat + .m-summary-stat { border-left: 1.5px solid var(--t-border); }
+.t-mobile .m-summary-stat b { font-family: var(--t-font-head); font-size: 24px; font-weight: 800; line-height: 1; color: var(--sum-c, var(--t-text)); font-variant-numeric: tabular-nums; }
+.t-mobile .m-summary-stat span { font-size: 13px; font-weight: 600; color: var(--t-text-2); }
+.t-mobile .m-sheet--tip .m-sheet-body {
+  display: block;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--t-text);
+  white-space: pre-line;
+  padding-bottom: 6px;
+}
+
+/* Floating panels that become sheets */
+.t-mobile .m-sheet.dk-filter-popup { padding-left: var(--t-page-pad); padding-right: var(--t-page-pad); }
+.t-mobile .m-sheet.dk-filter-popup .m-sheet-body { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 8px; }
+.t-mobile .m-sheet.dk-filter-popup .dk-filter-btn { grid-column: span 6; padding: 0 4px; }
+.t-mobile .m-sheet.dk-filter-popup .m-sheet-body > span ~ .dk-filter-btn { grid-column: span 10; }
+.t-mobile .m-sheet.m-sort-sheet .dk-filter-btn { grid-column: 1 / -1; }
+.t-mobile .m-sheet.m-sort-sheet .m-sheet-body > span ~ .dk-filter-btn { grid-column: span 15; }
+.t-mobile .m-sheet.dk-filter-popup .m-sheet-body > span { grid-column: 1 / -1; height: 4px; }
+.t-mobile .m-sheet.dk-filter-popup .dk-filter-btn { min-height: var(--t-hit); font-size: 14px; }
+.t-mobile .m-sheet.dk-filter-popup .dk-date-filter { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px; font-size: 14px; }
+.t-mobile .m-sheet.dk-filter-popup .dk-date-filter:has(.dk-date-clear) { grid-template-columns: 1fr auto 1fr auto; }
+.t-mobile .m-sheet.dk-filter-popup .dk-date-filter > span:first-child { grid-column: 1 / -1; font-weight: 600; color: var(--t-label); }
+.t-mobile .m-sheet.dk-filter-popup .dk-date-filter input { width: 100%; min-width: 0; }
+.t-mobile .m-sheet.cat-editor .unit-picker-form { max-height: none; }
+
+.t-mobile .m-sheet--create .m-sheet-body { display: flex; flex-direction: column; gap: 12px; padding-bottom: 4px; }
+.t-mobile .m-sheet--create input { width: 100%; height: 42px; box-sizing: border-box; font-size: 16px; }
+.t-mobile .m-sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.t-mobile .m-sheet-actions > button { height: var(--m-action-h); font-size: 15px; }
+/* Action sheets name their item; long names stop at two lines. */
+.t-mobile .m-sheet--actions .m-sheet-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; padding: 0 6px; margin-bottom: 10px; }
+
+/* Page menu: stat tiles above the page's rarer actions. */
+.t-mobile .app-nav .m-page-menu-btn { font-size: 18px; line-height: 1; padding: 1px 0 0; }
+.t-mobile .m-summary-line { display: flex; flex-wrap: wrap; justify-content: center; text-align: center; column-gap: 0.35em; row-gap: 4px; padding: 2px 6px 14px; font-size: 14px; font-weight: 600; color: var(--t-text-2); }
+.t-mobile .m-summary-line b { font-weight: 800; color: var(--sum-c, var(--t-text)); font-variant-numeric: tabular-nums; }
+.t-mobile .m-sheet--page .m-summary-line:not(:last-child) { border-bottom: 1px solid var(--t-border); margin-bottom: 4px; }
+.t-mobile .m-page-menu-item { white-space: normal; line-height: 1.3; }
+.t-mobile .m-page-menu-item:disabled { opacity: 0.5; }
+
+/* Form sheets (edit todo, edit resource): labels, fields and footer match the create sheets. */
+.t-mobile .m-sheet--form .m-sheet-body > * { padding: 0; margin: 0; background: none; box-shadow: none; border: none; }
+.t-mobile .m-sheet--form :is(.plan-todo-edit > div, .plan-resource-edit-form, .m-rename) { display: flex; flex-direction: column; gap: 14px !important; }
+.t-mobile .m-sheet--form .plan-todo-edit > div > div > div:first-child:not(:has(*)) { font-size: 13px !important; font-weight: 600; color: var(--t-label); margin-bottom: 6px !important; }
+.t-mobile .m-sheet--form .plan-todo-edit input[type="number"] { width: 70px !important; }
+.t-mobile .m-sheet--form :is(input:not([type="checkbox"]), textarea) { width: 100%; box-sizing: border-box; font-size: var(--m-field-fs) !important; }
+.t-mobile .m-sheet--form input:not([type="checkbox"]) { height: var(--m-field-h); }
+.t-mobile .m-sheet--form .plan-todo-edit input[type="number"] { width: 70px; }
+.t-mobile .m-sheet--form :is(.plan-todo-edit > div > div:last-child, .plan-resource-edit-actions, .m-rename-actions, .plan-srs-edit-actions) { position: sticky; bottom: 0; display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px !important; margin: 4px calc(-1 * var(--t-page-pad)) 0; padding: 12px var(--t-page-pad) var(--m-sheet-end); border-radius: 0; }
+.t-mobile .m-sheet--form :is(.plan-todo-edit > div > div:last-child, .plan-resource-edit-actions, .m-rename-actions, .plan-srs-edit-actions) > button { height: var(--m-action-h); font-size: var(--m-action-fs); }
+.t-mobile .m-sheet--form div.m-rename { gap: 0 !important; }
+.t-mobile .m-sheet--form .m-rename > .m-rename-actions { margin-top: 18px !important; }
+.t-mobile .m-sheet--form .plan-srs-settings { gap: 14px 12px; }
+.t-mobile .m-sheet--form .plan-srs-settings-label { gap: 6px; }
+.t-mobile .m-sheet.m-sheet.m-sheet--form { padding: 0; }
+.t-mobile .m-sheet--form .m-sheet-grab { margin: 0; }
+.t-mobile .m-sheet--form :is(.m-sheet-title, .m-sheet-body) { padding-left: var(--t-page-pad); padding-right: var(--t-page-pad); }
+
+/* Every sheet rests on the peach panel fill, so white fields and pills stand out like the Stats entry editor. */
+.t-mobile :is(.m-sheet.m-sheet, .hp-popup) { background: var(--t-panel-fill); }
+.t-mobile :is(.m-sheet--form :is(.plan-todo-edit > div > div:last-child, .plan-resource-edit-actions, .m-rename-actions, .plan-srs-edit-actions), .hp-popup-actions) { background: var(--m-btn-bar); }
+.t-mobile .m-sheet--form .plan-todo-edit > div > .plan-todo-bar:last-child { background: var(--t-todo-bar); }
+.t-mobile .m-sheet.m-sheet--form .plan-srs-settings > .plan-srs-edit-actions { background: var(--t-deck-bar); }
+.t-mobile .m-sheet.m-sheet--form .plan-resource-edit-form > .plan-resource-edit-actions { background: var(--t-clay-bar); }
+.t-mobile :is(.m-sheet, .hp-popup) .picker-pill:not(:has(input:checked)) { background: var(--t-surface); }
+.t-mobile :is(.m-sheet, .hp-popup) .unit-picker-select { background: var(--t-surface); }
+
+/* Picker buttons stay in the same bar while a long list scrolls, with an error right above it. */
+.t-mobile .m-sheet .unit-picker-actions { position: sticky; bottom: 0; z-index: 2; gap: 10px; margin: 12px calc(-1 * var(--t-page-pad)) 0; padding: 12px var(--t-page-pad) var(--m-sheet-end); background: var(--m-btn-bar); border-radius: 0; }
+.t-mobile .m-sheet.m-sheet.m-sheet:has(.unit-picker-actions) { padding-bottom: 0; }
+.t-mobile .m-sheet:has(.unit-picker-actions) .m-sheet-body { margin: 0 calc(-1 * var(--t-page-pad)); padding: 0 var(--t-page-pad); }
+.t-mobile .m-sheet:has(.unit-picker-actions) .unit-picker-err { position: sticky; bottom: calc(12px + var(--m-action-h) + var(--m-sheet-end)); z-index: 2; padding: 6px 0; background: var(--t-panel-fill); }
+.t-mobile .m-sheet .unit-picker-actions:not(.col) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.t-mobile .m-sheet .unit-picker-actions button { height: var(--m-action-h); font-size: var(--m-action-fs); margin: 0; }
+
+/* Create and complete sheets open with the same handle as every other sheet, and it stays put while they scroll. */
+.t-mobile .hp-popup { transition: transform 0.18s ease-out; }
+.t-mobile .hp-popup:has(> .m-sheet-grab) { padding-top: 0; }
+.t-mobile .hp-popup > .m-sheet-grab { position: sticky; top: 0; z-index: 3; margin-bottom: -14px; background: var(--t-panel-fill); }
+
+/* Picker sheets read like the action menus: flush rows with hairlines, long names wrap. */
+.t-mobile .m-sheet--pick .unit-picker-opt { padding-left: 0; padding-right: 0; }
+.t-mobile .m-sheet--pick .unit-picker-row + .unit-picker-row { border-top: 1px solid var(--t-border); }
+.t-mobile .m-sheet .unit-picker-optname { white-space: normal; overflow-wrap: anywhere; }
+.t-mobile .m-sheet--form .m-rename > .m-rename-actions { border-top: none; padding-top: 0; }
+
+/* Sheet titles match whether the sheet or the form inside it draws them. */
+.t-mobile .m-sheet .unit-picker-form-title { padding-bottom: 6px; font-family: var(--t-font-head); font-size: 18px; font-weight: 700; }
+.t-mobile .m-sheet .unit-picker-actionrow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.t-mobile .m-sheet :is(.unit-picker-actions, .unit-picker-actionrow) > span:has(> button) { display: contents !important; }
+/* Picker rows hang from the title's edge, and the picked one is bold with a tick. */
+.t-mobile .m-sheet .unit-picker-row > .unit-picker-opt { padding-left: 0; padding-right: 0; }
+.t-mobile .m-sheet .unit-picker-row + .unit-picker-row { border-top: 1px solid var(--t-border); }
+.t-mobile .m-sheet .unit-picker-row, .t-mobile .m-sheet .unit-picker-row > .unit-picker-opt { border-radius: 0; background: none; }
+.t-mobile .m-sheet .unit-picker-row:is(.active, :has(> .unit-picker-opt.active)) { position: relative; }
+.t-mobile .m-sheet .unit-picker-row:is(.active, :has(> .unit-picker-opt.active)) > .unit-picker-opt { padding-right: 30px; font-weight: 800; color: var(--t-title); }
+.t-mobile .m-sheet .unit-picker-row:is(.active, :has(> .unit-picker-opt.active)):not(:has(> .st-btn-sm))::after { content: ""; position: absolute; right: 8px; top: 50%; width: 6px; height: 12px; border: solid var(--t-title); border-width: 0 2.5px 2.5px 0; transform: translateY(-62%) rotate(45deg); }
+.t-mobile .m-sheet :is(.unit-picker-grouphead, .unit-picker-hint) { padding-left: 0; padding-right: 0; }
+.t-mobile .m-sheet .unit-picker-grouphead { padding-top: 14px; font-size: 13px; color: var(--t-label); }
