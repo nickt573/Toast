@@ -12,15 +12,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-latest # Apple Silicon
-            args: --target aarch64-apple-darwin
-          - platform: macos-latest # Intel Macs
-            args: --target x86_64-apple-darwin
+        # Beta tags like v2.0.0-beta.1 build for Apple Silicon and Intel Macs only
+        platform: ${{ fromJSON(contains(github.ref_name, '-') && '["macos-latest"]' || '["macos-latest", "ubuntu-22.04", "windows-latest"]') }}
+        target: [aarch64-apple-darwin, x86_64-apple-darwin, default]
+        exclude:
+          - platform: macos-latest
+            target: default
           - platform: ubuntu-22.04
-            args: ""
+            target: aarch64-apple-darwin
+          - platform: ubuntu-22.04
+            target: x86_64-apple-darwin
           - platform: windows-latest
-            args: ""
+            target: aarch64-apple-darwin
+          - platform: windows-latest
+            target: x86_64-apple-darwin
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -59,5 +64,6 @@ jobs:
           releaseName: Toast v__VERSION__
           releaseBody: See the assets below to download and install this version.
           releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          # A pre-release is never Latest, so the updater doesn't offer it to anyone
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          args: ${{ matrix.target != 'default' && format('--target {0}', matrix.target) || '' }}
