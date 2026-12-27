@@ -15,28 +15,43 @@
   margin: 0 auto;
 }
 
-button.hp-help-btn {
-  position: fixed;
-  left: 12px;
-  bottom: 8px;
+/* The round corner buttons, Settings at the bottom left and help beside the version */
+button.hp-corner-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 24px;
   height: 24px;
-  padding: 0;
+  padding: 0 0 2px;
   border-radius: 50%;
-  border: 1px solid var(--t-border-2);
+  border: none;
   background: var(--t-surface);
   color: var(--t-text-3);
   font-size: 13px;
   font-weight: 700;
   line-height: 1;
-  box-shadow: var(--t-shadow-sm);
+  box-shadow: var(--t-key-edge);
 }
-button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bdr); background: var(--t-surface); }
+button.hp-corner-btn:hover,
+button.hp-corner-btn.open { color: var(--t-text); border-color: var(--t-accent-bdr); background: var(--t-surface); }
+
+.hp-footer-right { position: fixed; right: 12px; bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.hp-settings { position: fixed; left: 12px; bottom: 8px; z-index: 40; display: flex; }
+.hp-settings-menu {
+  position: absolute; left: 0; bottom: calc(100% + 8px);
+  width: 340px; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; background: var(--t-surface);
+  border-radius: var(--t-r); box-shadow: var(--t-shadow-lg);
+}
+.hp-settings-title { font-size: 13px; font-weight: 600; color: var(--t-title); }
+.hp-settings-check { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--t-text-2); cursor: pointer; user-select: none; }
+.hp-settings-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--t-text-2); }
+.hp-settings-row.off { opacity: 0.45; pointer-events: none; }
+.hp-settings-subtitle { margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--t-title); }
+.hp-settings-label { width: 112px; flex-shrink: 0; }
+.hp-settings-step { width: 64px; min-width: 0; }
 
 .hp-version {
-  position: fixed;
-  right: 12px;
-  bottom: 8px;
   font-size: 10px;
   font-weight: 600;
   color: var(--t-text-3);
@@ -84,17 +99,6 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
   border-radius: var(--t-r);
   background: var(--t-surface);
 }
-.hp-empty-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--t-accent-bg);
-  border: 1px solid var(--t-accent-bdr);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--t-accent);
-}
 .hp-empty-title {
   font-size: 16px;
   font-weight: 700;
@@ -107,45 +111,38 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
   line-height: 1.5;
 }
 
-/* Plan card, the same striped bar the deck and todo rows wear, sized up as the day's entry
-   point, carrying one colour pair so the edge and the stripes can never drift apart */
+/* Plan card, the same three striped bars every other card wears, sized up as the day's
+   entry point, with one colour pair so the edge and the stripes can never drift apart */
 .hp-plan-card {
   --t-stripe: var(--t-border-2);
   --t-stripe-hi: var(--t-border-3);
-  /* A grown stripe unit so the bars read as a ribbon down the card's edge, wide enough to
-     carry the extra height a landing card doesn't have, rather than the thin list-row rule */
   --t-stripe-u: 15px;
-  /* Reserve the right edge for the stripes so the streak chip and counts clear them */
   --t-stripe-gutter: calc(7 * var(--t-stripe-u));
+  position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 140px;
-  padding: 13px var(--t-stripe-gutter) 20px 24px;
+  padding: 12px 16px 10px var(--t-stripe-gutter);
   border: none;
   border-radius: var(--t-r);
   cursor: pointer;
   background-color: var(--t-surface);
   background-image: linear-gradient(90deg,
-    transparent 0 calc(100% - 6 * var(--t-stripe-u)),
-    var(--t-stripe) calc(100% - 6 * var(--t-stripe-u)) calc(100% - 5 * var(--t-stripe-u)),
-    transparent calc(100% - 5 * var(--t-stripe-u)) calc(100% - 4 * var(--t-stripe-u)),
-    var(--t-stripe) calc(100% - 4 * var(--t-stripe-u)) calc(100% - 3 * var(--t-stripe-u)),
-    transparent calc(100% - 3 * var(--t-stripe-u)) calc(100% - 2 * var(--t-stripe-u)),
-    var(--t-stripe) calc(100% - 2 * var(--t-stripe-u)) calc(100% - 1 * var(--t-stripe-u)),
-    transparent calc(100% - 1 * var(--t-stripe-u)));
+    transparent 0 calc(1 * var(--t-stripe-u)),
+    var(--t-stripe) calc(1 * var(--t-stripe-u)) calc(2 * var(--t-stripe-u)),
+    transparent calc(2 * var(--t-stripe-u)) calc(3 * var(--t-stripe-u)),
+    var(--t-stripe) calc(3 * var(--t-stripe-u)) calc(4 * var(--t-stripe-u)),
+    transparent calc(4 * var(--t-stripe-u)) calc(5 * var(--t-stripe-u)),
+    var(--t-stripe) calc(5 * var(--t-stripe-u)) calc(6 * var(--t-stripe-u)),
+    transparent calc(6 * var(--t-stripe-u)));
   margin-bottom: var(--t-list-gap);
-  box-shadow: var(--t-shadow-card);
+  box-shadow: var(--t-under) var(--t-under-c);
   transition: --t-stripe var(--t-ease-hover);
 }
-/* A plan with nothing due but no study logged yet still counts as open work, so it wears
-   the same caramel as a plan with cards waiting */
-.hp-plan-card.has-due { --t-stripe: var(--t-accent-stripe); --t-stripe-hi: var(--t-accent); }
-/* Nothing left due today, a green border and check matching the deck rows. The check only
-   shows in this state, so the left inset pulls in for it, keeping the check and name off the
-   far edge the bare name can afford */
-.hp-plan-card.is-done { --t-stripe: var(--t-green-stripe); --t-stripe-hi: var(--t-green); padding-left: 12px; }
-/* Hover deepens the stripes to the border colour, the same as every other bar. The state
-   classes are matched here too, or their equal specificity would cancel the deepen out */
+/* Open work, including a plan with nothing due but no study logged yet, wears the homepage gold */
+.hp-plan-card.has-due { --t-stripe: var(--t-home-stripe); --t-stripe-hi: var(--t-home); }
+/* Nothing left due today, a green border and check matching the deck rows */
+.hp-plan-card.is-done { --t-stripe: var(--t-green-stripe); --t-stripe-hi: var(--t-green); }
+/* The state classes are matched here too, or their equal specificity would cancel the deepen out */
 .hp-plan-card:hover,
 .hp-plan-card.has-due:hover,
 .hp-plan-card.is-done:hover { --t-stripe: var(--t-stripe-hi); }
@@ -175,64 +172,58 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
   justify-content: space-between;
   gap: 12px;
 }
-.hp-plan-name-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
+/* The check leads the name's first line and a long name wraps under it, as on a deck */
+.hp-plan-name-row { min-width: 0; }
+.hp-plan-name-row > .hp-plan-name { display: inline; }
+.hp-plan-name-row > .hp-plan-check { display: inline-block; vertical-align: -3px; margin-right: 10px; }
 .hp-plan-name {
-  font-family: var(--t-font-head);
-  font-size: 27px;
+  font-size: var(--t-item-name-size);
+  font-family: var(--t-font-title);
   font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  letter-spacing: -0.01em;
   color: var(--t-title);
   /* min-width: 0 lets the flex child wrap; overflow-wrap breaks a long unspaced name */
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.hp-streak-badge {
-  display: inline-flex; align-items: center;
-  padding: 4px 9px;
-  border-radius: var(--t-r-tab); border: none;
-  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
-  background: var(--t-green); color: var(--t-accent-fg);
-  white-space: nowrap; flex-shrink: 0; user-select: none;
+/* Today's time and streak, written out at the top of an open plan */
+.hp-toast-report {
+  --hp-toast-ink: var(--t-green);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 4px 0 16px;
+  padding-bottom: 6px;
+  border-bottom: var(--t-bw) solid var(--t-border-2);
 }
-.hp-streak-badge.at-risk { background: var(--t-amber); color: var(--t-accent-fg); }
-.hp-plan-card-top .hp-streak-badge { margin-top: 4px; }
-.detail-title-band--plan .hp-streak-badge { margin-left: auto; }
+/* Amber until today's study keeps the streak alive */
+.hp-toast-report.waiting { --hp-toast-ink: var(--t-amber); }
+/* The toast picture sits on the left */
+.hp-toast-lead { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
+.hp-toast-disc {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hp-toast-slice { width: 52px; height: 52px; object-fit: contain; }
+.hp-toast-sub { font-size: 15px; font-weight: 600; color: var(--t-label); font-variant-numeric: tabular-nums; }
+.hp-toast-sub b { font-weight: 750; color: var(--hp-toast-ink); }
+.hp-toast-sub b.idle { color: var(--t-text-3); }
+
+/* The negative bottom margin borrows from the card's padding so the note drops without growing the card */
 .hp-plan-idle-note {
-  margin-top: 12px;
+  margin-top: 8px;
   font-size: 12px;
   font-weight: 600;
+  font-style: italic;
   color: var(--t-amber);
 }
-/* The counts fill the space under the name, spread across the width so they reach the ribbon.
-   The top margin drops the whole region off the name so the counts ride nearer the card's
-   middle than its title */
-.hp-plan-card-stats { display: flex; align-items: stretch; flex: 1; margin-top: 12px; }
-/* The count, its label and the summary read as one block centred as a whole in the box, since
-   the summary is always present now rather than clearing during study */
-.hp-plan-stat-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.hp-plan-stat-body { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; }
-/* The split beneath each count, card New/Review/Cram boxes and todo category circles, both in
-   the app's own solid-chip vocabulary */
-.hp-plan-detail { margin-top: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
-.hp-plan-mini { font-size: 13px; font-weight: 700; color: var(--t-accent-fg); border-radius: var(--t-r-btn); padding: 3px 10px; font-variant-numeric: tabular-nums; }
-.hp-plan-mini--new    { background: var(--t-new); }
-.hp-plan-mini--review { background: var(--t-review); }
-.hp-plan-mini--cram   { background: var(--t-plum); }
-.hp-plan-mini.is-zero { background: var(--t-panel-fill); color: var(--t-silver); }
-.hp-stat-num { font-family: var(--t-font-head); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: var(--t-text); line-height: 1; font-variant-numeric: tabular-nums; }
-.hp-stat-num--todos { color: var(--t-yellow); }
-.hp-stat-num--decks { color: var(--t-blue); }
-.hp-stat-num--zero  { color: var(--t-green); }
-.hp-stat-lbl { font-size: 20px; color: var(--t-text-2); font-weight: 600; }
-/* Takes the card's own edge colour and never highlights, so it reads as part of the frame.
-   Stretches to the taller of the two stacks so it stays a clean full-height rule between them */
-.hp-plan-stat-divider { width: 2px; background: var(--t-stripe-hi); margin: 0 16px; flex-shrink: 0; align-self: stretch; }
+/* A plan's due line is a deck's, with its todos in yellow */
+.hp-plan-card .t-due-total.t-due-todos { color: var(--t-yellow); }
 
 /* Plan study page */
 .hp-plan-page {
@@ -265,7 +256,7 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   background: transparent;
   border: none;
   border-radius: var(--t-r-btn);
@@ -302,12 +293,8 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
   padding: 0;
   margin-bottom: 0;
 }
-/* The Decks section keeps a rule between it and the rest, matching the plan builder divider */
-.hp-section-panel + .hp-section-panel {
-  margin-top: var(--t-section-div);
-  padding-top: var(--t-section-div);
-  border-top: var(--t-bw) solid var(--t-border-2);
-}
+/* Each section after the first is set apart by space alone, matching the plan builder */
+.hp-section-panel + .hp-section-panel { margin-top: 16px; }
 .hp-section-label {
   display: block;
   font-family: var(--t-font-head);
@@ -319,6 +306,7 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
 }
 .hp-section-label--todos { color: var(--t-yellow); }
 .hp-section-label--decks { color: var(--t-blue); }
+.hp-section-label--resources { color: var(--t-clay); }
 .hp-section-label--extra { color: var(--t-green); }
 /* Extra Todos ride in the Todos panel, so the header just needs breathing room above its own rows */
 .hp-section-label--extra-inline { margin-top: 12px; }
@@ -327,7 +315,7 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
 .hp-todo-row {
   display: flex;
   flex-direction: column;
-  padding: 12px var(--t-stripe-gutter) 12px 12px;
+  padding: 12px 16px 10px var(--t-stripe-gutter);
   --t-stripe: var(--t-yellow-stripe);
   --t-stripe-hi: var(--t-yellow);
   margin-bottom: var(--t-list-gap);
@@ -340,6 +328,7 @@ button.hp-help-btn:hover { color: var(--t-text); border-color: var(--t-accent-bd
 /* Circular and green with a white check when done, matching the plan's own checkmark */
 input[type="checkbox"].hp-todo-check { width: 20px; height: 20px; border-radius: 50%; color: var(--t-green); }
 input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
+input[type="checkbox"].hp-todo-check:hover:not(:checked) { border-color: var(--t-btn-bdr); }
 
 /* Prescreen todo list, no inner scroll so the whole popup scrolls instead */
 /* Half-height option rows, so they keep the tighter gap the standard lists moved off of */
@@ -357,7 +346,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   gap: 4px;
   text-align: left;
   font-size: 13px;
-  padding: 8px var(--t-stripe-gutter) 8px 12px;
+  padding: 8px 12px 8px var(--t-stripe-gutter);
   --t-stripe: var(--t-yellow-stripe);
   --t-stripe-hi: var(--t-yellow);
   color: var(--t-text);
@@ -378,6 +367,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 .hp-todo-row.done {
   --t-stripe: var(--t-green-stripe);
   --t-stripe-hi: var(--t-green);
+ 
 }
 /* Matches the shared hover rule, which .hp-todo-row.done would otherwise outrank */
 .hp-todo-row.done:hover { --t-stripe: var(--t-stripe-hi); }
@@ -389,7 +379,8 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   --t-stripe-hi: var(--t-yellow-bdr);
 }
 .hp-todo-row.skipped .hp-todo-text,
-.hp-todo-row.skipped .todo-section {
+.hp-todo-row.skipped .todo-section,
+.hp-todo-row.skipped .t-todo-days {
   opacity: 0.5;
 }
 /* A skipped row stays put, no hover lift, so it keeps reading as set aside */
@@ -399,12 +390,14 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
    text, which is its own stacking context and would eat the click */
 .hp-todo-skip {
   flex-shrink: 0;
-  font-size: 10px;
-  padding: 1px 8px;
+  font-size: 11px;
+  padding: 2px 10px;
   background: var(--t-accent-h);
   border-color: var(--t-accent-h);
   color: var(--t-accent-fg);
 }
+/* Centred on the name's first line like every other card corner */
+html:not(.t-mobile) .hp-todo-head > .hp-todo-skip { margin-top: calc(var(--t-item-name-size) * 0.75 - 11.25px); }
 .hp-todo-skip:hover {
   background: var(--t-accent-h);
   border-color: var(--t-accent-h);
@@ -412,12 +405,19 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   filter: brightness(0.92);
 }
 
+/* A deck's Skip, in the corner its studied count takes over */
+.hp-deck-skip, .hp-deck-skip:hover { grid-area: pause; align-self: start; background: var(--t-blue); border-color: var(--t-blue); }
+.hp-deck-skip { margin-top: calc(var(--t-item-name-size) * 0.75 - 11.25px); }
+
 .hp-todo-text {
   flex: 1;
   min-width: 0;
-  font-weight: 700;
+  overflow-wrap: anywhere;
+  font-family: var(--t-font-title);
+  font-weight: 800;
+  letter-spacing: -0.01em;
   color: var(--t-title);
-  font-size: 22px;
+  font-size: var(--t-item-name-size);
 }
 .hp-todo-text.done {
   text-decoration: line-through;
@@ -425,14 +425,14 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 }
 
 /* Deck rows, blue striped bars, hover only deepens */
-/* Laid out like the plan page's deck rows, the name spans both lines on the left */
+/* The name rides the top line with the counts under it on the left */
 .hp-deck-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "name pause" "name counts";
+  grid-template-areas: "name pause" "counts counts";
   align-items: center;
-  column-gap: 10px; row-gap: 8px;
-  padding: 12px var(--t-stripe-gutter) 12px 16px;
+  column-gap: 10px;
+  padding: 12px 16px 10px var(--t-stripe-gutter);
   --t-stripe: var(--t-blue-stripe);
   --t-stripe-hi: var(--t-blue-lt);
   margin-bottom: var(--t-list-gap);
@@ -441,38 +441,63 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 .hp-deck-row:last-child { margin-bottom: 0; }
 .hp-deck-row--empty { cursor: default !important; --t-stripe: var(--t-green-stripe); --t-stripe-hi: var(--t-green); }
 /* A greyed blue, and bar and border share it so the hover swap to --t-stripe-hi is a no-op */
-.hp-deck-row--idle { cursor: default !important; --t-idle: color-mix(in srgb, var(--t-blue-lt) 32%, #d8dce0); --t-stripe: var(--t-idle); --t-stripe-hi: var(--t-idle); opacity: 0.6; }
-.hp-deck-row--idle .hp-deck-name { color: color-mix(in srgb, var(--t-blue) 55%, #777); font-weight: 600; }
-/* Rows without counts keep the button level with the name */
-.hp-deck-row--idle, .hp-deck-row--empty { grid-template-areas: "name pause"; }
-.hp-deck-name-wrap { grid-area: name; display: flex; align-items: center; gap: 10px; min-width: 0; }
-.hp-deck-name { min-width: 0; font-weight: 700; font-size: 18px; color: var(--t-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-deck-row--idle { cursor: default !important; --t-idle: color-mix(in srgb, color-mix(in srgb, var(--t-blue-lt) 32%, #d8dce0) 60%, #fff); --t-stripe: var(--t-idle); --t-stripe-hi: var(--t-idle); }
+/* Text fades the same way a skipped todo's does */
+.hp-deck-row--idle .hp-deck-name-wrap,
+.hp-deck-row--idle > .todo-section,
+.hp-deck-row--idle .hp-deck-counts { opacity: 0.5; }
+/* A long name wraps with its check and arrow in the text, like a todo's */
+.hp-deck-name-wrap { grid-area: name; min-width: 0; }
+.hp-deck-name-wrap .t-open-arrow { vertical-align: 3px; }
+.hp-deck-name { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; font-size: var(--t-item-name-size); color: var(--t-title); overflow-wrap: anywhere; }
 /* The completed mark is the plan's own green circle and white check, not a glyph */
-.hp-deck-check { position: relative; width: 20px; height: 20px; border-radius: 50%; background: var(--t-green); flex-shrink: 0; user-select: none; }
+.hp-deck-check { position: relative; display: inline-block; vertical-align: -3px; margin-right: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--t-green); flex-shrink: 0; user-select: none; }
 .hp-deck-check::after { content: ""; position: absolute; top: 46%; left: 50%; width: 5px; height: 9px; border: solid #fff; border-width: 0 2px 2px 0; transform: translate(-50%, -55%) rotate(45deg); }
 .hp-studied-today { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
 .hp-studied-label { font-size: 11px; font-weight: 600; color: var(--t-text-3); }
 .hp-studied-today .hp-deck-new, .hp-studied-today .hp-deck-review { font-size: 12px; min-width: 0; }
 
-/* Top right with the counts under it, the same slots the plan page gives its counts and actions */
-.hp-deck-pause {
-  grid-area: pause;
-  justify-self: end;
-  font-size: 10px;
-  padding: 1px 8px;
-  background: var(--t-blue);
-  border-color: var(--t-blue);
-  color: var(--t-accent-fg);
-}
-.hp-deck-pause:hover {
-  background: var(--t-blue);
-  border-color: var(--t-blue);
-  color: var(--t-accent-fg);
-  filter: brightness(0.92);
-}
+/* A desktop card's top right column: today's time with its top level with the name's, what it covered under it */
+.hp-corner { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; justify-self: end; align-self: start; margin-top: 4.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hp-corner-time { font-family: var(--t-font-head); font-size: 20px; font-weight: 800; line-height: 22px; color: var(--t-green); }
+.hp-corner-time.idle { color: var(--t-text-3); }
+/* A long unit is cut short like the old chip, the whole amount in its tooltip */
+.hp-corner-facts { max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 600; color: var(--t-text-2); }
+.hp-corner-facts b { font-weight: 800; }
+.hp-corner-facts .t-studied-line { font-size: 13px; }
+.hp-corner-green { color: var(--t-green); }
+.hp-corner-amber { color: var(--t-amber); }
+.hp-corner-unit { color: var(--t-todo-ink); }
+/* The corner spans the name and the line under it, so it never makes the name's line taller */
+:is(.hp-plan-card, .hp-todo-row, .hp-deck-row):has(> .hp-corner) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-content: start; }
+:is(.hp-plan-card, .hp-todo-row):has(> .hp-corner) > :not(.hp-corner) { grid-column: 1; }
+.hp-corner { grid-column: 2; grid-row: 1 / span 2; }
+.hp-plan-card:has(> .hp-corner) > .hp-plan-idle-note { grid-column: 1 / -1; }
+/* A plan's category row */
+.hp-plan-cats { display: flex; margin-top: 8px; }
+/* Desktop plan cards: the circles under the title beside the corner, the counts across the card under them */
+.hp-plan-card:has(> .hp-corner) > .hp-plan-cats { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 5px; }
+.hp-plan-card:has(> .hp-corner) > .t-due-line { grid-column: 1 / -1; grid-row: 3; margin-top: 13.5px; }
+.hp-deck-row:has(> .hp-corner) > .hp-deck-counts { grid-column: 1; }
+/* A deck's Categories section spans the card under the name, running under the corner like the Plans buttons */
+.hp-deck-row:has(> .todo-section) { grid-template-areas: "name pause" "cats cats" "counts counts"; }
+.hp-deck-row > .todo-section { grid-area: cats; margin-bottom: 8px; }
+.hp-deck-row:has(> .todo-section) > .hp-corner { grid-row: 1; margin-bottom: -100px; }
+.hp-deck-row:has(> .todo-section) > .hp-deck-counts { grid-column: 1 / -1; }
+.hp-deck-row:has(> .todo-section) > .hp-deck-gone-note { grid-row: 4; }
 
-.hp-deck-counts { grid-area: counts; justify-self: end; display: flex; gap: 6px; }
-.hp-deck-new, .hp-deck-review, .hp-deck-cram { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 88px; box-sizing: border-box; white-space: nowrap; }
+/* A finished todo's sections run the full card under its corner, like a deck's */
+html:not(.t-mobile) .hp-todo-row:has(> .hp-corner):has(> .todo-section) > .hp-corner { grid-row: 1; margin-bottom: -100px; }
+html:not(.t-mobile) .hp-todo-row:has(> .hp-corner) > .todo-section { grid-column: 1 / -1; }
+.hp-deck-row--empty .hp-deck-name { text-decoration: line-through; color: var(--t-text-3); }
+/* Under a removed or deleted deck's counts, across the whole card */
+.hp-deck-gone-note { grid-area: 3 / 1 / auto / -1; margin-top: 6px; font-size: 11px; font-style: italic; color: var(--t-text-3); }
+
+.hp-deck-counts { grid-area: counts; min-width: 0; }
+.hp-deck-new, .hp-deck-review, .hp-deck-cram { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 72px; box-sizing: border-box; white-space: nowrap; }
+.hp-deck-cram { min-width: 0; }
+/* Without a max beside the count the pills hug their numbers */
+.hp-deck-counts .hp-deck-new, .hp-deck-counts .hp-deck-review { min-width: 0; }
 
 /* Study session */
 .hp-session {
@@ -486,13 +511,6 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 }
 
 .hp-session-inner { max-width: 580px; margin: 0 auto; }
-
-.hp-session-timerbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-.hp-session-timerbar .hp-timer { padding-right: 0; }
 
 .hp-session-status {
   display: flex;
@@ -517,7 +535,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   flex-direction: column;
   align-items: stretch;
   min-height: 140px;
-  box-shadow: var(--t-shadow);
+  box-shadow: var(--t-under) var(--t-under-c);
 }
 
 .hp-workspace {
@@ -608,7 +626,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   background: var(--t-swap);
   color: var(--t-accent-fg);
   cursor: pointer;
-  box-shadow: none;
+  box-shadow: var(--t-key-edge);
   transition: filter var(--t-ease), transform 0.1s ease;
 }
 .hp-swap-btn:hover { background: var(--t-swap); color: var(--t-accent-fg); filter: brightness(0.92); }
@@ -631,7 +649,7 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   border-radius: var(--t-r);
   padding: 14px;
   background: var(--t-surface);
-  box-shadow: var(--t-shadow);
+  box-shadow: var(--t-under) var(--t-under-c);
 }
 .hp-similar-hdr {
   font-size: 11px;
@@ -644,9 +662,6 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
 }
 .hp-similar-content { text-align: center; margin-bottom: 12px; }
 .hp-similar-content img { max-height: 140px !important; }
-.hp-similar-face-front { font-size: 14px; font-weight: 600; color: var(--t-text); }
-.hp-similar-face-back  { font-size: 13px; color: var(--t-text); }
-.hp-similar-divider { border-top: 1px solid var(--t-espresso-lt); margin: 10px 0; }
 /* Notebook fallback, for the deprecated SRS notebooks */
 .hp-similar-front { font-weight: 500; font-size: 13px; color: var(--t-text); margin-bottom: 4px; text-align: center; }
 .hp-similar-back  { font-size: 13px; color: var(--t-text-2); text-align: center; }
@@ -666,8 +681,6 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
      read as solid fields instead of blending in */
   background: var(--t-surface-2);
   border-radius: var(--t-r);
-  /* The track is always reserved here, so the right padding gives up its 10px and the gap
-     reads the same on both sides, the way every other scroll body does */
   padding: 24px 14px 24px 24px;
   width: 420px;
   display: flex;
@@ -677,35 +690,38 @@ input[type="checkbox"].hp-todo-check:checked { background-size: 12px; }
   max-height: 90vh;
   overflow-y: scroll;
 }
+/* The fields scroll on their own, and the buttons stay under them in a darker bar */
+.hp-popup:has(> .hp-popup-body) { gap: 0; padding: 0; overflow: hidden; }
+/* The track is always reserved here, so the right padding gives up its 10px and the gap
+   reads the same on both sides, the way every other scroll body does */
+.hp-popup-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 24px 14px 18px 24px; overflow-y: scroll; }
+.hp-popup-body + .hp-popup-actions { flex-shrink: 0; padding: 12px 24px; background: var(--t-btn-bar); }
+/* Wide enough for the new todo form's seven days on one line, shared by every todo form */
+.hp-popup.hp-popup--todo { width: 504px; }
 .hp-popup-head { display: flex; align-items: center; gap: 10px; }
 .hp-popup-title { font-family: var(--t-font-head); font-weight: 700; font-size: 15px; color: var(--t-text); letter-spacing: -0.01em; }
 .hp-popup-label { font-size: 12px; color: var(--t-text-2); margin-bottom: 2px; }
+.hp-popup-hint { margin-top: 4px; font-size: 12px; font-style: italic; color: var(--t-text-3); }
 .hp-popup-actions { display: flex; gap: 8px; justify-content: flex-end; }
+/* Questions sit over sheets and under the toasts */
+.ask-overlay { z-index: 940; }
+.ask-popup { outline: none; overflow-wrap: anywhere; }
+.ask-text { font-size: 14px; line-height: 1.45; color: var(--t-text-2); }
+.ask-text b { font-weight: 600; color: var(--t-text); }
+.ask-text .t-count { white-space: nowrap; }
 
-.hp-resources { margin-top: 12px; padding: 2px 0; }
-.hp-resources-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-family: var(--t-font-head);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--t-clay);
-  cursor: pointer;
-  user-select: none;
-}
 .hp-resources-list {
   display: flex;
   flex-direction: column;
   gap: var(--t-list-gap);
-  margin-top: 8px;
 }
-/* Matches the todo and deck row treatment above, and the right side still owes the stripes
+/* Matches the plan page's resource rows, and the left side still owes the stripes
    their gutter or a long description runs out across the bars */
 .hp-resources-list .st-resource-card {
-  padding: 10px var(--t-stripe-gutter) 10px 14px;
+  padding: 12px 14px 10px var(--t-stripe-gutter);
 }
+.hp-resources-list .st-resource-card-url { vertical-align: 3px; }
+.hp-resources-list .st-resource-card-type { vertical-align: 0.25em; }
 /* Matches the todo and deck rows above it, scoped here since the same card also lists
    resources over in stats where the names stay as they are */
-.hp-resources-list .st-resource-card-name { font-weight: 700; font-size: 19px; }
+.hp-resources-list .st-resource-card-name { font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; font-size: var(--t-item-name-size); }
