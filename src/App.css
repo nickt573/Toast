@@ -2,13 +2,16 @@
 
 :root {
   /* Backgrounds, peachy Neapolitan cream and warm paper surfaces */
-  --t-bg:            #F8E5D6;   /* main app background, peach cream, kept deeper than the surface so borderless white content reads against it */
+  --t-bg:            #F5DFCF;   /* main app background, peach cream, kept deeper than the surface so borderless white content reads against it */
   --t-panel-fill:    #FCEEE4;   /* a really subtle light peach the todo stat table rests its open rows on */
   --t-surface:       #FFF9F4;   /* card or surface fill, warm off-white */
-  --t-surface-2:     #FBEAE0;   /* muted, read-only fields and form zones */
+  --t-surface-2:     #F8E4D8;   /* muted, read-only fields and form zones */
+  --t-edit-max-h:    min(440px, 100dvh - 250px);   /* the fields of an editor that opens inside a list */
+  --t-btn-bar:       #EDD1BF;   /* the bar a form's Done and Cancel stay in, a step under the muted fill */
+  --t-todo-bar:      #F5D18F;   /* the same bar on a todo card */
+  --t-deck-bar:      #BCD3E4;   /* on a deck card */
+  --t-clay-bar:      #EBB9AA;   /* on a resource card */
   --t-surface-3:     #F7D9C4;   /* deep peach, table and section headers over white bodies */
-  --t-file-filled:   color-mix(in srgb, var(--t-surface-3) 68%, var(--t-surface));  /* a file picker with something in it */
-  --t-file-filled-deep: color-mix(in srgb, var(--t-surface-3) 70%, var(--t-surface-4));  /* the same, on the darker card creator panels */
   --t-surface-4:     #EFCBB4;   /* darker peach, panels that sit against surface-3 hover tints */
   /* The card-table zebra, a light base and a peach stripe, both kept off --t-bg so
      retuning the app background can't drag one row colour onto the other */
@@ -25,9 +28,10 @@
   /* The bar a row wears at rest, lighter than the border it deepens to on hover, each
      family mixing its own border toward white except green */
   --t-yellow-stripe: color-mix(in srgb, var(--t-yellow-bdr) 80%, #fff);
-  --t-accent-stripe: color-mix(in srgb, var(--t-accent-bdr) 82%, #fff);
+  --t-plan-stripe:   color-mix(in srgb, var(--t-plan-bdr) 82%, #fff);
   --t-green-stripe:  color-mix(in srgb, var(--t-green-bdr) 55%, var(--t-green));
   --t-plum-stripe:   color-mix(in srgb, var(--t-plum-bdr) 72%, #fff);
+  --t-home-stripe:   color-mix(in srgb, var(--t-home) 55%, #fff);
 
   /* Text, chocolate-plum */
   --t-text:          #4A3A3D;   /* primary */
@@ -36,24 +40,29 @@
   --t-label:         #6B5458;   /* every label that oversees something, table heads, form labels, the words above a todo's categories and resources, matching the secondary text ink */
   --t-placeholder:   #C0AAAE;
   --t-title:         #4B2F1E;   /* the name of a thing, header bar titles and the name on a plan or deck card, kept separate from --t-text so body ink can move without dragging the names along */
-  --t-title-size:    27px;
-  /* Each page's header title takes a deepened version of its own band hue so the ink belongs to the band instead of clashing with it, shared by a family's list and detail headers so the two never drift apart */
-  --hdr-title-plan:     color-mix(in srgb, var(--t-accent) 40%, #3a2410);
-  --hdr-title-deck:     color-mix(in srgb, var(--t-blue-bdr) 34%, #16202e);
-  --hdr-title-notebook: color-mix(in srgb, var(--t-plum-bdr) 34%, #211628);
-  --hdr-title-stat:     color-mix(in srgb, #DD8A34 38%, #2a1403);
-  --hdr-title-togo:     color-mix(in srgb, #9AA0A3 46%, #23292c);
+  /* One size for every todo, resource and deck name on the plan and home pages */
+  --t-item-name-size: 25px;
 
-  /* Plans and primary accent, wheat caramel */
+  /* Primary accent and confirm buttons, wheat caramel */
   --t-accent:        #C99A63;
   --t-accent-h:      #B5854E;
+  --t-confirm:       var(--t-accent);
+  --t-confirm-h:     var(--t-accent-h);
   --t-accent-bg:     #F3E4CF;
   --t-accent-bdr:    #DFC59C;
   --t-accent-fg:     #FFF9F4;   /* text on ink fills */
 
+  /* Plans, mint, kept bluer than the done green */
+  --t-plan:          #7FAF9B;
+  --t-plan-h:        #669A84;
+  --t-plan-bdr:      #AFD3C4;
+  /* Homepage, gold */
+  --t-home:          #BE8E34;
+
   /* Todos, sunflower yellow for incomplete or pending */
   --t-yellow:        #E0A92E;
   --t-yellow-bdr:    #EBD08A;
+  --t-todo-ink:      #C38B2A;   /* deeper todo gold for logged amounts and unit chips */
   --t-time:          #B96A2B;   /* time spent, readable orange from the stat-table family */
 
   /* Done and safe, forest green */
@@ -65,7 +74,6 @@
   /* Destructive red */
   --t-red:           #B85454;
   --t-red-h:         #A34646;   /* danger ink hover deepens */
-  --t-red-bg:        #F5E0E0;
 
   /* Stat reds for demoted or poor retention, warmer than the danger ink */
   --t-red-2:         #B04A42;
@@ -82,6 +90,7 @@
 
   /* Warning and at-risk, weak yellow-tan amber */
   --t-amber:         #C49A44;
+  --t-amber-dk:      #A8761C;
 
   /* Notebooks plum */
   --t-plum:          #8A6A96;
@@ -119,6 +128,8 @@
 
   /* Typography */
   --t-font-head:     'Bitter', Georgia, 'Times New Roman', serif;
+  /* Card titles, with a sans fallback so Japanese names are not set in Mincho */
+  --t-font-title:    'Bitter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --t-font-body:     'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 
   /* Spacing and shape */
@@ -131,7 +142,6 @@
   --t-list-gap:      12px;
   /* The space on each side of a section divider, the plan builder and the homepage study
      page both measuring from this so the two lay their sections out in step */
-  --t-section-div:   14px;
   /* The width every striped bar settles at, the main landing pages and the plan study page
      both sizing to this so the deck, notebook, plan and homepage bars read as one column */
   --t-bar-col:       760px;
@@ -152,9 +162,17 @@
      leaves the panels and sheets already on -sm where they are */
   --t-shadow-card:   0 1px 0 rgba(74,58,61,0.15), 0 3px 8px -3px rgba(74,58,61,0.24);
   --t-shadow:        0 1px 0 rgba(74,58,61,0.16), 0 3px 5px -3px rgba(74,58,61,0.18);
+  --t-shadow-menu:   0 0 0 1px rgba(74,58,61,0.10), 0 4px 18px rgba(74,58,61,0.24);
   --t-shadow-lg:     0 2px 0 rgba(74,58,61,0.12), 0 10px 16px -10px rgba(74,58,61,0.30);
   /* What a page's header bar casts onto the page instead of drawing a rule under itself */
   --t-shadow-hdr:    0 3px 6px -2px rgba(74,58,61,0.26);
+  /* A darker underside on buttons and tags, swapped for a pressed-in shade on click */
+  --t-key-bdr:       rgba(0,0,0,0.16);
+  --t-key-edge:      inset 0 -2px 0 rgba(0,0,0,0.16);
+  /* The same underside on cards and panels, in a darker shade of whatever colour their bottom edge is */
+  --t-under:         0 2px 0 0;
+  --t-under-c:       color-mix(in srgb, var(--t-surface) 72%, var(--t-text));
+  /* A lighter key edge for buttons that are white or pale */
 }
 
 /* Reset */
@@ -191,27 +209,33 @@ button {
   white-space: nowrap;
   -webkit-user-select: none;
   user-select: none;
-  transition: background var(--t-ease), border-color var(--t-ease), color var(--t-ease), transform var(--t-ease);
+  box-shadow: var(--t-key-edge);
+  transition: background var(--t-ease), border-color var(--t-ease), color var(--t-ease), transform var(--t-ease), box-shadow var(--t-ease);
 }
-button:hover  { background: var(--t-btn-h); color: var(--t-btn-fg); border-color: var(--t-btn-h); }
-button:active { background: var(--t-btn-h); transform: translateY(1px); box-shadow: inset 0 1px 2px rgba(0,0,0,0.18); }
+button:where(:not(:disabled)):hover  { background: var(--t-btn-h); color: var(--t-btn-fg); border-color: var(--t-btn-h); }
+button:where(:not(:disabled)):active { background: var(--t-btn-h); transform: translateY(1px); --t-key-edge: inset 0 1px 2px rgba(0,0,0,0.18); box-shadow: var(--t-key-edge); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:focus-visible { outline: 2px solid var(--t-accent); outline-offset: 2px; }
 
 /* Primary caramel ink */
-button.primary { background: var(--t-accent); color: var(--t-accent-fg); border-color: var(--t-accent); }
-button.primary:hover { background: var(--t-accent-h); border-color: var(--t-accent-h); color: var(--t-accent-fg); }
+/* Every hard confirmation (Save, Done, Merge, Create, Apply) wears this one gold */
+button.primary { background: var(--t-confirm); color: var(--t-accent-fg); border-color: var(--t-confirm); }
+button.primary:where(:not(:disabled)):hover { background: var(--t-confirm-h); border-color: var(--t-confirm-h); color: var(--t-accent-fg); }
+/* Apply buttons wear green so they read apart from the gold Done and Save beside them.
+   Change Apply here, through these variables, and the mauve plan-srs-apply override in Plans.css follows */
+button.primary.apply { --apply-bg: var(--t-green); --apply-bg-h: var(--t-green-h); background: var(--apply-bg); border-color: var(--apply-bg); }
+button.primary.apply:where(:not(:disabled)):hover { background: var(--apply-bg-h); border-color: var(--apply-bg-h); color: var(--t-accent-fg); }
 
 /* Destructive brick ink, deepens on hover */
 button.danger { color: var(--t-accent-fg); border-color: var(--t-red); background: var(--t-red); }
-button.danger:hover { background: var(--t-red-h); border-color: var(--t-red-h); color: var(--t-accent-fg); }
+button.danger:where(:not(:disabled)):hover { background: var(--t-red-h); border-color: var(--t-red-h); color: var(--t-accent-fg); }
 
 /* Quiet alias of the neutral mauve, kept for Back, Cancel and Hide semantics */
-button.quiet { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); box-shadow: none; }
-button.quiet:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); color: var(--t-btn-fg); }
+button.quiet { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); box-shadow: var(--t-key-edge); }
+button.quiet:where(:not(:disabled)):hover { background: var(--t-btn-h); border-color: var(--t-btn-h); color: var(--t-btn-fg); }
 
-button.btn-amber { background: var(--t-amber); border-color: var(--t-amber); color: var(--t-accent-fg); }
-button.btn-amber:hover { border-color: var(--t-amber); background: var(--t-amber); color: var(--t-accent-fg); filter: brightness(0.93); }
+button.btn-orange { background: var(--t-time); border-color: var(--t-time); color: var(--t-accent-fg); }
+button.btn-orange:where(:not(:disabled)):hover { border-color: var(--t-time); background: var(--t-time); color: var(--t-accent-fg); filter: brightness(0.93); }
 
 /* Audio chip, quiet paper look so playback reads as media, not actions */
 button.audio-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: var(--t-r-btn); border: 1px solid var(--t-border-2); background: var(--t-surface); font-size: 13px; color: var(--t-text-2); box-shadow: none; }
@@ -223,14 +247,11 @@ button.audio-btn.sm { padding: 2px 10px; font-size: 12px; border-radius: var(--t
 /* Scrub bar left of the notebook play button. Fill and knob share one position so they
    never drift the way a native range's inset thumb does. */
 .audio-seek { position: relative; width: 130px; height: 6px; flex-shrink: 0; border-radius: 999px; background: var(--t-border-2); cursor: pointer; touch-action: none; }
-.audio-seek.disabled { cursor: default; opacity: 0.5; }
+.audio-seek.disabled { cursor: default; opacity: 0.45; }
 .audio-seek-fill { position: absolute; top: 0; left: 0; height: 100%; border-radius: 999px; background: var(--t-plum); pointer-events: none; }
 .audio-seek-fill::after { content: ""; position: absolute; right: -4px; top: 50%; transform: translateY(-50%); width: 11px; height: 11px; border-radius: 50%; background: var(--t-plum); }
 button.btn-blue  { background: var(--t-blue); border-color: var(--t-blue); color: var(--t-accent-fg); }
-button.btn-blue:hover  { border-color: var(--t-blue); background: var(--t-blue); color: var(--t-accent-fg); filter: brightness(0.93); }
-
-button.btn-green { background: var(--t-green); border-color: var(--t-green); color: var(--t-accent-fg); }
-button.btn-green:hover { border-color: var(--t-green); background: var(--t-green); color: var(--t-accent-fg); filter: brightness(0.93); }
+button.btn-blue:where(:not(:disabled)):hover  { border-color: var(--t-blue); background: var(--t-blue); color: var(--t-accent-fg); filter: brightness(0.93); }
 
 /* Checkbox pills and labels, double-click shouldn't text-select them */
 label:has(input[type="checkbox"]),
@@ -243,7 +264,13 @@ input, textarea, .ProseMirror, .st-todo-notes {
   user-select: text;
 }
 
-/* Universal inputs, quiet ruled boxes, no glow ring */
+/* Recorded time beside the recording buttons, fixed width digits so it never jitters */
+.t-rec-time { flex-shrink: 0; min-width: 34px; font-size: 12px; font-weight: 600; color: var(--t-text-2); font-variant-numeric: tabular-nums; user-select: none; }
+
+/* A plain highlight takes the notebook Yellow, colored ones carry their own inline fill */
+mark { background: #F6E68A; color: inherit; }
+
+/* Universal inputs, quiet ruled boxes */
 input, textarea, select {
   font-family: inherit;
   font-size: 13px;
@@ -280,7 +307,7 @@ input[type="checkbox"] {
   cursor: pointer;
   transition: background var(--t-ease), border-color var(--t-ease);
 }
-input[type="checkbox"]:hover { border-color: currentColor; }
+input[type="checkbox"]:where(:not(:disabled)):hover { border-color: currentColor; }
 input[type="checkbox"]:checked {
   background-color: currentColor;
   border-color: currentColor;
@@ -294,18 +321,8 @@ input[type="checkbox"]:focus { outline: none; border-color: var(--t-btn-bdr); bo
 input[type="checkbox"]:checked:focus { border-color: currentColor; }
 input[type="checkbox"]:focus-visible { border-color: var(--t-accent); box-shadow: 0 0 0 1px var(--t-accent); }
 
-/* Read-only field, muted fill and no focus affordance, and a file picker holding a file
-   deepens to the same pair in all three panels rather than matching its backdrop */
-.input-readonly,
-input.input-readonly, textarea.input-readonly {
-  background: var(--t-surface-2);
-  border-color: var(--t-border-2);
-  color: var(--t-text);
-}
-input.input-readonly.has-file { background: var(--t-file-filled); }
-
 /* Styled scrollbars opt out of the macOS overlay style so the thumb stays visible,
-   with dk-table-scroll excluded since it keeps the native overlay */
+   with dk-table-scroll excluded since it floats its own thumb */
 :not(.dk-table-scroll)::-webkit-scrollbar { width: 10px; height: 10px; }
 :not(.dk-table-scroll)::-webkit-scrollbar-track { background: transparent; }
 :not(.dk-table-scroll)::-webkit-scrollbar-thumb {
@@ -342,8 +359,8 @@ textarea { overflow-y: scroll; }
 }
 
 .app-nav-logo {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   margin-right: 12px;
   opacity: 0.95;
@@ -351,6 +368,45 @@ textarea { overflow-y: scroll; }
   align-items: center;
   justify-content: center;
 }
+/* The back arrow takes the logo's place while it is showing */
+.app-nav-slot:not(:empty) + .app-nav-logo { display: none; }
+/* Each page's button colour, shared by its own nav buttons and any back arrow leading to it */
+:root {
+  --nav-btn-home: var(--t-home);
+  --nav-btn-plans: var(--t-plan-h);
+  --nav-btn-decks: var(--t-blue-btn);
+  --nav-btn-notebooks: var(--t-plum);
+  --nav-btn-stats: var(--t-stat);
+  --nav-btn-togo: color-mix(in srgb, #9AA0A3 70%, #23292c);
+}
+.app-nav--home      { --hdr-btn: var(--nav-btn-home); }
+.app-nav--plans     { --hdr-btn: var(--nav-btn-plans); }
+.app-nav--decks     { --hdr-btn: var(--nav-btn-decks); }
+.app-nav--notebooks { --hdr-btn: var(--nav-btn-notebooks); }
+.app-nav--stats     { --hdr-btn: var(--nav-btn-stats); }
+.app-nav--togo      { --hdr-btn: var(--nav-btn-togo); }
+.app-nav-slot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-nav-side { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+.app-nav-side--right { justify-content: flex-end; }
+.app-nav-side--left .app-nav-slot:not(:empty) { width: 44px; flex-shrink: 0; margin-right: 12px; justify-content: center; }
+.app-nav-icon-btn:disabled { opacity: 0.45; filter: none; }
+.app-nav-back { width: 30px; height: 30px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: var(--t-key-edge); }
+.app-nav-back { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); }
+.app-nav-back:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); color: var(--t-btn-fg); box-shadow: var(--t-key-edge); }
+.app-nav .app-nav-back, .app-nav .app-nav-back:hover { background: var(--back-c, var(--hdr-btn)); border-color: var(--back-c, var(--hdr-btn)); color: var(--t-accent-fg); }
+.app-nav .app-nav-back:hover { filter: brightness(0.92); }
+/* Nav buttons are round solid mauve controls, create and back keep the page colour */
+.app-nav .app-nav-back,
+.app-nav .t-summary-btn,
+.app-nav .t-add-btn { width: 30px; height: 30px; border-radius: 50%; }
+.app-nav .t-summary-btn { background: var(--t-btn); border-color: var(--t-btn); color: var(--t-btn-fg); box-shadow: var(--t-key-edge); filter: none; }
+.app-nav .t-summary-btn:hover { background: var(--t-btn-h); border-color: var(--t-btn-h); color: var(--t-btn-fg); box-shadow: var(--t-key-edge); filter: none; }
+.app-nav .app-nav-icon-btn:disabled { background: var(--t-btn); border-color: var(--t-btn); opacity: 0.45; }
+.app-nav-actions .t-summary-wrap { position: relative; display: inline-flex; align-items: center; height: var(--t-nav-h); }
+.app-nav-actions { gap: 9px; }
+.app-nav-actions .t-add-wrap { height: var(--t-nav-h); align-items: center; margin-left: 0; }
+.app-nav-actions .t-add-menu,
+.app-nav-actions .t-summary-menu { top: calc(50% + 18px); }
 
 .app-nav-logo img {
   width: 100%;
@@ -369,62 +425,71 @@ textarea { overflow-y: scroll; }
   border: none;
   box-shadow: none;
   color: var(--t-nav-dim);
-  padding: 0 13px;
-  height: var(--t-nav-h);
+  padding: 0 14px;
+  height: 34px;
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  border-radius: 0;
+  border-radius: var(--t-r-btn);
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
   transition: color var(--t-ease), background var(--t-ease);
 }
-.app-nav-tab:hover  { background: rgba(255,255,255,0.06); border-color: transparent; color: var(--t-nav-fg); box-shadow: none; }
-.app-nav-tab:active { background: rgba(255,255,255,0.03); box-shadow: none; transform: none; }
-.app-nav-tab.active { color: var(--t-nav-fg); background: none; }
-/* Home, soft pink paper chip instead of an underline */
-.app-nav-tab--home { height: 36px; align-self: center; border-radius: var(--t-r-btn); }
-.app-nav-tab--home.active { background: rgba(246,167,184,0.16); }
-.app-nav-tab--home.active::after { display: none; }
-.app-nav-tab.active::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--tab-underline, var(--t-accent));
-  border-radius: 0;
-}
-/* Above the how-to overlay at z 900, pointer-events off so it still blocks nav, and an
-   inset ring since the window top clips an outer shadow */
+.app-nav-tab:hover  { background: rgba(255,255,255,0.07); border-color: transparent; color: var(--t-nav-fg); box-shadow: none; }
+.app-nav-tab:active { box-shadow: none; }
+/* The current page is a solid button in its own colour, like the app's selected toggles */
+.app-nav-tab.active,
+.app-nav-tab.active:hover { background: var(--hdr-btn); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+/* The tour drops the current tab's fill so it never doubles the ring */
+.app-nav--touring .app-nav-tab.active:not(.help-spot) { background: none; color: var(--t-nav-fg); box-shadow: none; }
+/* Above the how-to overlay at z 900, pointer-events off so it still blocks nav, filled
+   in its own page colour just like a clicked tab */
 .app-nav-tab.help-spot {
   z-index: 901;
   pointer-events: none;
-  background: rgba(255,255,255,0.12);
-  border-radius: var(--t-r-btn);
-  box-shadow: inset 0 0 0 2px var(--tab-underline, var(--t-accent));
-  color: var(--t-nav-fg);
+  background: var(--tab-fill);
+  color: var(--t-accent-fg);
+  box-shadow: var(--t-key-edge);
 }
 .app-nav-center {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  gap: 6px;
   align-items: center;
   height: 100%;
   flex-shrink: 0;
 }
 
-/* Right spacer matches the logo plus Home width, so tabs center and the right side
-   collapses first on narrow windows */
-.app-nav-spacer { flex: 1 1 0; }
-.app-nav-spacer--right { flex-basis: 168px; }
+.app-timer-bar {
+  position: fixed;
+  top: calc(var(--t-nav-h) + 10px);
+  right: 16px;
+  z-index: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 8px;
+  background: var(--t-surface);
+  border-radius: var(--t-r);
+  box-shadow: var(--t-under) var(--t-under-c);
+  white-space: nowrap;
+}
+.app-timer-body { display: grid; grid-template-columns: auto auto; column-gap: 6px; row-gap: 3px; align-items: center; }
+.app-timer-plan-cell { grid-row: 1; grid-column: 2; height: 14px; }
+.app-timer-btns { grid-row: 2; grid-column: 2; position: relative; display: flex; gap: 6px; }
+.app-timer-plan { position: absolute; bottom: calc(100% + 3px); left: 50%; width: calc(100% + 32px); transform: translateX(-50%); text-align: center; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 14px; font-weight: 600; color: var(--t-text-2); }
+.app-timer-display { grid-row: 2; grid-column: 1; min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13px; color: var(--t-text-3); user-select: none; }
+.app-timer-display.running { color: var(--t-text); }
+.app-timer-bar .hp-timer-btn { width: 60px; padding: 2px 0; text-align: center; }
+.app-timer-arrow, .app-timer-arrow:hover { grid-row: 2; grid-column: 3; width: 12px; padding: 0; background: none; border: none; box-shadow: none; font-size: 16px; line-height: 1; cursor: pointer; }
+.app-timer-arrow { color: var(--t-text-3); }
+.app-timer-arrow:hover { color: var(--t-text); }
 
-.app-nav-tab-label { font-size: 13px; font-weight: 500; line-height: 1.3; }
-.app-nav-tab-sub   { font-size: 9px; font-weight: 500; letter-spacing: 0.03em; opacity: 0.45; line-height: 1; }
-.app-nav-tab.active .app-nav-tab-sub { opacity: 0.65; }
+.app-nav-tab-label { font-size: 15px; font-weight: 600; line-height: 1; white-space: nowrap; }
+/* The open item's name, one line beside the logo or back arrow behind a 2px divider */
+.app-nav-title-slot { flex: 1 1 auto; min-width: 0; display: flex; padding-right: 16px; }
+.app-nav-title { min-width: 0; display: flex; align-items: center; }
+.app-nav-title-text { font-size: 15px; font-weight: 600; color: var(--t-nav-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .app-content {
   flex: 1;
@@ -493,16 +558,21 @@ textarea { overflow-y: scroll; }
 }
 @keyframes busy-spin { to { transform: rotate(360deg); } }
 
-/* Shared section label */
-.section-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--t-label);
-}
-
 /* Every expand and collapse caret in the app takes full espresso ink so the mark that
    says a thing opens is legible, and carets on coloured ground keep their own colour */
 .t-caret { font-size: 10px; color: var(--t-text); flex-shrink: 0; user-select: none; }
+/* The drawn chevron inside every caret, pointing right when closed and down when open */
+.t-chev {
+  display: inline-block; flex-shrink: 0; width: 10px; height: 10px; vertical-align: -1px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4.2 2 8.2 6l-4 4'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4.2 2 8.2 6l-4 4'/></svg>") center / contain no-repeat;
+  transition: transform var(--t-ease);
+}
+.t-chev--down { transform: rotate(90deg); }
+:is(.t-caret, .unit-picker-caret, .st-dd-caret):has(> .t-chev) { display: inline-flex; align-items: center; }
+.t-caret > .t-chev { width: 12px; height: 12px; }
+/* Carets on tool buttons sit level with the label */
+:where(button.apply > .unit-picker-caret, .dk-filter-toggle) > .t-chev { width: 8px; height: 8px; vertical-align: 0; }
 
 /* The mark that opens a resource or a deck, given a stroke because the arrow glyph is a
    hairline at this size */
@@ -518,6 +588,9 @@ textarea { overflow-y: scroll; }
   -webkit-text-stroke: 0.6px currentColor;
 }
 .t-open-arrow:hover { filter: brightness(0.8); }
+/* The end of a name and its arrow, which never part */
+.t-name-end { white-space: nowrap; }
+.t-name-end > .t-open-arrow { margin-left: 8px; }
 
 /* Badges, solid ink index-divider tabs */
 .pill {
@@ -534,6 +607,10 @@ textarea { overflow-y: scroll; }
   -webkit-user-select: none;
   user-select: none;
 }
+/* A long name in a pill cuts with an ellipsis at its card's edge */
+.pill:has(> .t-pill-name) { max-width: 100%; min-width: 0; }
+.pill > .t-pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill:has(> .t-pill-name) > :not(.t-pill-name) { flex-shrink: 0; }
 .pill-green  { background: var(--t-green); color: var(--t-accent-fg); }
 .pill-review { background: var(--t-review); color: var(--t-accent-fg); }
 .pill-blue   { background: var(--t-blue);  color: var(--t-accent-fg); }
@@ -549,6 +626,9 @@ textarea { overflow-y: scroll; }
 /* Clickable tab */
 .pill-clickable { cursor: pointer; }
 .pill-clickable:hover { filter: brightness(0.92); }
+/* A date box is as tall as the text boxes beside it */
+html:not(.t-mobile) :is(.st-mass-panel, .st-todo-expanded, .hp-popup) input[type="date"] { height: 31.5px; }
+html:not(.t-mobile) .picker-pill:hover { filter: brightness(0.94); }
 
 /* Picker chips, the one checkbox-chip control shared by every form and popup */
 .picker-pill {
@@ -578,6 +658,8 @@ textarea { overflow-y: scroll; }
 .picker-pill.active-remove   { border-color: var(--t-red-2);  background: var(--t-red-2);  color: var(--t-accent-fg); }
 /* Lighter than the caramel confirm buttons so a picked frequency never reads as a CTA */
 .picker-pill.active-accent   { border-color: var(--t-accent-bdr); background: var(--t-accent-bdr); color: var(--t-text); }
+/* On the white inline todo and deck editors an unchecked pill takes the phone attachment bars' light outline over a darker bottom edge */
+:is(.plan-todo-edit, .plan-srs-settings) .picker-pill:not([class*="active-"]) { border-color: var(--t-border-2); --t-key-bdr: rgba(74,58,61,0.26); }
 
 /* Shared new-card form for Decks and Notebooks */
 .dk-new-card {
@@ -589,12 +671,7 @@ textarea { overflow-y: scroll; }
   gap: 7px;
   background: var(--t-bg);
 }
-.dk-new-card-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--t-text-3);
-  margin-bottom: 2px;
-}
+
 .dk-new-card-row {
   display: flex;
   gap: 6px;
@@ -622,29 +699,21 @@ textarea { overflow-y: scroll; }
 .dk-new-card-check input[type="checkbox"] { margin: 0; }
 /* cancel the 74px row-label min-width that flings the ? tip far right */
 .dk-new-card-check label { min-width: 0; }
-/* Check row one won't fit beside Add Card in the 440px deck pane, so the button sits in
-   row two, and flip-only checks always render so nothing shifts */
-.dk-new-card-actions {
-  display: grid;
-  grid-template-columns: 1fr max-content;
-  column-gap: 12px;
-  row-gap: 8px;
-  align-items: center;
-}
-.dk-new-card-checks { display: contents; }
+/* Flip-only checks always render so nothing shifts */
+.dk-new-card-checks { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dk-new-card-checkrow {
   display: flex;
   align-items: center;
   column-gap: 12px;
   min-width: 0;
 }
-.dk-new-card-checkrow:first-child { grid-column: 1 / -1; }
-.dk-new-card-actions button.primary { grid-column: 2; grid-row: 2; justify-self: end; }
 /* fade only box and label when disabled, keep the ? tip readable */
 .dk-new-card-check.disabled input,
-.dk-new-card-check.disabled label { opacity: 0.4; }
+.dk-new-card-check.disabled label { opacity: 0.45; }
 .dk-new-card-check.disabled label { cursor: default; }
 .dk-new-card button.primary { flex-shrink: 0; }
+/* Create stays in view while the form scrolls under it */
+.dk-new-card-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; margin: 3px -14px -10px; padding: 10px 14px; background: var(--t-btn-bar); }
 
 /* Plans containers */
 .plans-root  { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
@@ -652,34 +721,36 @@ textarea { overflow-y: scroll; }
 
 /* Unified landing pages for Plans, Decks and Notebooks, solid family bands, each taking
    the shade its content boxes rest their bars in so no divider line is needed */
-/* The bar casts onto the page, so it has to stay in front since the body paints after it */
-.landing-hdr { display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 var(--t-page-pad); background: var(--t-surface); flex-shrink: 0; position: relative; z-index: 5; box-shadow: var(--t-shadow-hdr); }
-.landing-hdr--plan     { --hdr-band: color-mix(in srgb, var(--t-accent) 64%, #fff); --hdr-btn: var(--t-accent-h); --hdr-title: var(--hdr-title-plan); background: var(--hdr-band); }
-.landing-hdr--deck     { --hdr-band: color-mix(in srgb, var(--t-blue-bdr) 50%, #fff); --hdr-btn: var(--t-blue-btn); --hdr-title: var(--hdr-title-deck); background: var(--hdr-band); }
-.landing-hdr--notebook { --hdr-band: color-mix(in srgb, var(--t-plum-bdr) 55%, #fff); --hdr-btn: var(--t-plum); --hdr-title: var(--hdr-title-notebook); background: var(--hdr-band); }
-.landing-hdr h2 { margin: 0; font-family: var(--t-font-head); font-size: var(--t-title-size); font-weight: 750; flex: 1; color: var(--hdr-title, var(--t-title)); }
-/* The detail word bar keeps the family ink and hands its shadow to the name row below it */
-.landing-hdr--detail { z-index: 1; box-shadow: none; }
-/* What the page is holding right now, told quietly at the right of every header bar so
-   it reads the same on the ones with buttons and the ones without */
-.hdr-context { margin-left: auto; font-size: 12px; font-weight: 600; letter-spacing: 0.01em; white-space: nowrap; color: var(--t-text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* Every button sitting in a header bar wears the family + colour, the round create button, Back,
-   and the deck actions trigger alike, so the whole bar reads in one accent, primary and danger
-   keep their own semantic ink */
-.landing-hdr > button:not(.primary):not(.danger),
-.dk-cards-header > button:not(.primary):not(.danger):not(.dk-cards-plan),
-.dk-cards-header > div > button,
-.nb-pages-header > button:not(.primary):not(.danger) { background: var(--hdr-btn); border-color: var(--hdr-btn); color: var(--t-accent-fg); box-shadow: none; }
-.landing-hdr > button:not(.primary):not(.danger):hover,
-.dk-cards-header > button:not(.primary):not(.danger):not(.dk-cards-plan):hover,
-.dk-cards-header > div > button:hover,
-.nb-pages-header > button:not(.primary):not(.danger):hover { background: var(--hdr-btn); border-color: var(--hdr-btn); color: var(--t-accent-fg); filter: brightness(0.92); }
+
+/* What the page is holding right now, at the right of every header bar in its title's ink */
+.t-summary-chip { margin-left: auto; display: inline-flex; align-items: stretch; gap: 4px; min-width: 0; color: var(--t-accent-fg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; user-select: none; }
+.t-summary-part { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: var(--t-r-tab); background: var(--chip-bg, var(--hdr-btn)); }
+.t-summary-wrap { position: relative; display: inline-flex; }
+.t-summary-btn { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.t-summary-btn, .t-summary-btn:hover { background: var(--chip-bg, var(--hdr-btn)); border-color: var(--chip-bg, var(--hdr-btn)); color: var(--t-accent-fg); box-shadow: var(--t-key-edge); }
+.t-summary-btn:hover { filter: brightness(0.92); }
+.t-summary-wrap:hover .t-summary-menu { display: block; }
+.t-summary-menu { display: none; position: absolute; top: calc(100% + 4px); right: 0; z-index: 50; padding: 9px 14px; background: var(--t-surface); border-radius: var(--t-r); box-shadow: var(--t-shadow-lg); font-size: 13px; color: var(--t-text); white-space: nowrap; }
+.t-summary-menu b { color: var(--sum-c, var(--t-text)); font-variant-numeric: tabular-nums; }
+
 /* The scrolling list of cards a landing page is made of, shared by plans, decks and
    notebooks rather than each keeping a copy */
 .landing-body,
 .dk-list,
 .nb-list { flex: 1; overflow-y: scroll; padding: var(--t-bar-gap) calc(var(--t-page-pad) - 10px) 10px var(--t-page-pad); display: flex; flex-direction: column; align-items: center; gap: var(--t-list-gap); }
-.landing-empty { font-size: 13px; color: var(--t-text-3); font-style: italic; padding: 20px 0; text-align: center; }
+/* An empty page's card spans the card column, or the full body on Stats */
+.t-empty-state { width: 100%; box-sizing: border-box; }
+:is(.landing-body, .dk-list, .nb-list) > .t-empty-state { max-width: var(--t-bar-col); }
+/* The create button drawn inline in empty-state copy, in its page's nav colour */
+.t-add-glyph {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  width: 20px; height: 20px; margin: 0 2px; padding-bottom: 2px; box-sizing: border-box; border-radius: 50%;
+  background: var(--glyph-c); color: var(--t-accent-fg); font-size: 16px; font-weight: 400; line-height: 0;
+  box-shadow: var(--t-key-edge);
+}
+.t-add-glyph--plans     { --glyph-c: var(--nav-btn-plans); }
+.t-add-glyph--decks     { --glyph-c: var(--nav-btn-decks); }
+.t-add-glyph--notebooks { --glyph-c: var(--nav-btn-notebooks); }
 
 /* The round add button in a landing header opens a small create popup, taking its family
    colour from --hdr-btn on the header */
@@ -697,22 +768,15 @@ textarea { overflow-y: scroll; }
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 20;
   width: 300px; display: flex; flex-direction: column; gap: 8px;
   padding: 12px; background: var(--t-surface);
-  border-radius: var(--t-r); box-shadow: 0 4px 16px rgba(0,0,0,0.16);
+  border-radius: var(--t-r); box-shadow: var(--t-shadow-lg);
 }
 .t-add-menu-title { font-size: 13px; font-weight: 600; color: var(--t-title); }
 .t-add-menu input:focus { border-color: var(--t-accent); box-shadow: 0 0 0 1px var(--t-accent); }
 .t-add-menu-actions { display: flex; gap: 8px; justify-content: flex-end; }
-.t-add-menu button.primary { background: var(--hdr-btn, var(--t-accent)); border-color: var(--hdr-btn, var(--t-accent)); }
-.t-add-menu button.primary:hover { filter: brightness(0.92); }
 
 /* Amount and unit chooser, shared by the todo loggers and the stat editor, with arrows to
    step through a unit's other names, and the bare buttons reset the default mauve fill */
 .unit-picker { position: relative; display: flex; gap: 6px; align-items: stretch; }
-/* The page tag menu is drawn on the body and pinned under its trigger, so the clipping card it
-   lives in can never cut it off. Top and left come from the trigger's on-screen spot */
-/* Above the todo popup overlay (100) since the menu is portaled to the body, below the busy
-   overlay and toasts */
-.unit-picker-menu.page-tag-menu { position: fixed; top: auto; right: auto; left: auto; margin-bottom: 0; z-index: 200; }
 .unit-picker-value { flex: 1; min-width: 0; }
 .unit-picker-control { display: flex; align-items: stretch; gap: 1px; }
 .unit-picker-arrow {
@@ -727,7 +791,10 @@ textarea { overflow-y: scroll; }
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
   background: var(--t-surface); border: 1px solid var(--t-border-2); color: var(--t-text-3);
   padding: 4px 9px; border-radius: var(--t-r-input); font-size: 13px; font-weight: 400;
+  height: 28px; box-sizing: border-box;
 }
+/* Beside an amount box the trigger stretches to the box's height instead */
+.unit-picker:has(.unit-picker-value) .unit-picker-select { height: auto; }
 .unit-picker-select:hover { background: var(--t-surface); border-color: var(--t-accent-bdr); color: var(--t-text-3); }
 .unit-picker-select:active { background: var(--t-surface); transform: none; box-shadow: none; }
 .unit-picker-select.has-unit { color: var(--t-text); }
@@ -748,11 +815,21 @@ textarea { overflow-y: scroll; }
      wrapping within this width instead of stretching it */
   width: 264px;
   display: flex; flex-direction: column; gap: 8px; padding: 10px;
-  background: var(--t-surface); border-radius: var(--t-r); box-shadow: 0 4px 16px rgba(0,0,0,0.16);
-  /* Opening inside the logger popup grows that popup's scroll region to fit, so the margin
-     keeps room below rather than butting the popup's edge */
-  margin-bottom: 14px;
+  background: var(--t-surface); border-radius: var(--t-r); box-shadow: var(--t-shadow-menu);
 }
+/* An unseen tail under the menu grows the scroll region past it, keeping room below */
+.unit-picker-menu:not(.floating-menu):not(.unit-picker-menu--up)::after {
+  content: ""; position: absolute; top: 100%; left: 0; width: 1px; height: 14px; pointer-events: none;
+}
+/* A select menu spans its trigger when the trigger is wide, and grows left from its right edge
+   when it is narrow, the same way the unit menu opens */
+.unit-picker-menu.select-menu { width: max(100%, 264px); }
+/* Flipped to hang from the left edge when growing left would run off the pane */
+.unit-picker-menu.unit-picker-menu--left { left: 0; right: auto; }
+/* Opens upward for a picker that sits at the bottom of the window */
+.unit-picker-menu.unit-picker-menu--up { top: auto; bottom: calc(100% + 6px); margin-bottom: 0; }
+/* Pinned to its trigger at the page level, with position, width and max height set in script */
+.unit-picker-menu.floating-menu { position: fixed; z-index: 200; box-sizing: border-box; overflow-y: auto; margin-bottom: 0; }
 .unit-picker-search { width: 100%; box-sizing: border-box; margin-bottom: 6px; font-size: 12px; padding: 4px 8px; }
 .unit-picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow-y: auto; }
 .unit-picker-hint { font-size: 12px; color: var(--t-text-3); font-style: italic; padding: 6px 8px; }
@@ -767,8 +844,10 @@ textarea { overflow-y: scroll; }
   color: var(--t-text); padding: 7px 9px; border-radius: var(--t-r-input); font-size: 13px; font-weight: 500;
 }
 .unit-picker-optname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.unit-picker-opt:hover { background: var(--t-accent-bg); border: none; color: var(--t-text); }
+.unit-picker-opt:hover:not(:disabled) { background: var(--t-accent-bg); border: none; color: var(--t-text); }
+.unit-picker-opt:disabled:hover { background: transparent; color: var(--t-text); }
 .unit-picker-opt:active { background: var(--t-accent-bg); transform: none; box-shadow: none; }
+/* Waiting for the second click that confirms it */
 .unit-picker-opt.active,
 .unit-picker-row.active > .unit-picker-opt { background: var(--t-accent-bg); }
 .unit-picker-count { flex-shrink: 0; color: var(--t-text-3); font-size: 11px; font-weight: 400; }
@@ -793,6 +872,14 @@ textarea { overflow-y: scroll; }
 .unit-picker-fieldrow { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: var(--t-r-input); }
 .unit-picker-fieldrow .unit-picker-field { flex: 1; min-width: 0; }
 .unit-picker-fieldrow.is-main { background: var(--t-accent-bg); }
+/* Singular, plural and a fixed tail, so the boxes line up on every row whatever buttons it has */
+.unit-picker-menu--words { width: 340px; }
+.unit-picker-words { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--unit-tail, 58px); align-items: center; gap: 6px; }
+.unit-picker-form--bare .unit-picker-words { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.unit-picker-form--bare .unit-picker-tail { display: none; }
+.unit-picker-words > button.primary { width: 100%; padding-left: 0; padding-right: 0; }
+.unit-picker-tail { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.unit-picker-wordshead { padding: 0 4px; margin-bottom: -6px; font-size: 12px; font-weight: 600; color: var(--t-text-2); }
 .unit-picker-del {
   flex-shrink: 0; background: transparent; border: none; box-shadow: none;
   color: var(--t-text-3); font-size: 15px; line-height: 1; padding: 2px 6px;
@@ -813,11 +900,41 @@ textarea { overflow-y: scroll; }
 }
 /* When the foot also carries a message it stacks, the message on top and the buttons on
    their own right-aligned row under it */
-.unit-picker-actions.col { flex-direction: column; align-items: stretch; gap: 6px; }
 .unit-picker-actionrow { display: flex; gap: 8px; justify-content: flex-end; }
 .unit-picker-actions .unit-picker-hint { padding: 0; }
-.unit-picker-confirm-msg { font-size: 12px; font-style: italic; color: var(--t-red); }
 .unit-picker-err { font-size: 11px; color: var(--t-red); }
+
+.cat-editor { z-index: 200; }
+/* Tighter rows that show in full, and only the list scrolls when the window is too short */
+.cat-editor .unit-picker-form { flex: 1 1 auto; min-height: 0; max-height: none; gap: 2px; }
+.cat-editor .unit-picker-form-title { margin-bottom: 4px; }
+.cat-editor .unit-picker-fieldrow { padding: 2px 4px; }
+.cat-editor .unit-picker-field { padding-top: 3px; padding-bottom: 3px; font-size: 12px; }
+.cat-editor .unit-picker-addalt { align-self: flex-end; margin-top: 4px; }
+/* Its list scrolls, not the panel, or an empty scrollbar track shows under the bar */
+.unit-picker-menu.cat-editor { overflow: hidden; }
+.cat-editor .unit-picker-actions { flex-shrink: 0; }
+/* A bare pencil and Edit beside the field label, kept short so the label line never grows */
+button.cat-picker-edit {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0;
+  height: 14px; margin-left: 2px; padding: 0; font-size: inherit; line-height: 1; border: none; border-radius: var(--t-r-btn);
+  background: transparent; box-shadow: none; color: var(--t-text-3);
+}
+button.cat-picker-edit:hover { background: transparent; color: var(--t-text); }
+/* An unseen pad widens the click target to about 30px without growing the label line */
+button.cat-picker-edit { position: relative; }
+button.cat-picker-edit::before { content: ""; position: absolute; inset: -8px -7px; }
+/* Errors sit outside the scrolling list so they always show */
+.cat-editor > .unit-picker-err { flex-shrink: 0; }
+.cat-editor-item { display: flex; flex-direction: column; gap: 4px; }
+.cat-editor-dot { flex-shrink: 0; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: none; box-shadow: none; display: inline-block; }
+button.cat-editor-dot:hover { border: none; filter: brightness(0.9); }
+.cat-editor-name { flex: 1; min-width: 0; padding: 4px 0; font-size: 13px; color: var(--t-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; padding: 0 4px 4px; }
+.cat-swatch { width: 100%; aspect-ratio: 1; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; box-shadow: none; }
+.cat-swatch:hover { border-color: transparent; filter: brightness(0.9); }
+.cat-swatch.active, .cat-swatch.active:hover { border-color: var(--t-text); }
+.cat-swatch-reset { grid-column: span 3; justify-self: start; }
 
 /* Empty-section placeholder bubble */
 .empty-bubble {
@@ -838,15 +955,15 @@ textarea { overflow-y: scroll; }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px var(--t-stripe-gutter) 12px 24px;
+  padding: 12px 24px 10px var(--t-stripe-gutter);
   cursor: pointer;
   width: 100%;
   max-width: var(--t-bar-col);
 }
 
-/* Three vertical bars tucked into the right edge, where every box sets --t-stripe for the
+/* Three vertical bars tucked into the left edge, where every box sets --t-stripe for the
    bars at rest and --t-stripe-hi a shade deeper for the border they meet on hover */
-/* --t-stripe-u is both the bar thickness and the gap, and stops count back from the right
+/* --t-stripe-u is both the bar thickness and the gap, and stops count in from the left
    edge so a bar sits the same distance in on every box whatever its height */
 
 /* A plain custom property jumps from one colour to the next and the bars would snap on
@@ -865,30 +982,68 @@ textarea { overflow-y: scroll; }
 .hp-free-todo-option:hover,
 .hp-deck-row,
 .plan-srs-row,
-.plan-srs-add,
 .plan-resource-row,
-.plan-resource-add,
-.plan-todo-form,
 .plan-todo-row,
 .plan-todo-edit {
   --t-stripe-u: 15px;
-  /* Keeps content clear of the bars, the leftmost sitting 6 units in plus a unit of air,
+  /* Keeps content clear of the bars, the rightmost ending 6 units in plus a unit of air,
      and it scales with --t-stripe-u so half size rows get a half size gutter */
   --t-stripe-gutter: calc(7 * var(--t-stripe-u));
   transition: --t-stripe var(--t-ease-hover);
   border: none;
   border-radius: var(--t-r);
   background-color: var(--t-surface);
-  box-shadow: var(--t-shadow-card);
+  box-shadow: var(--t-under) var(--t-under-c);
   background-image: linear-gradient(90deg,
-    transparent 0 calc(100% - 6 * var(--t-stripe-u)),
-    var(--t-stripe) calc(100% - 6 * var(--t-stripe-u)) calc(100% - 5 * var(--t-stripe-u)),
-    transparent calc(100% - 5 * var(--t-stripe-u)) calc(100% - 4 * var(--t-stripe-u)),
-    var(--t-stripe) calc(100% - 4 * var(--t-stripe-u)) calc(100% - 3 * var(--t-stripe-u)),
-    transparent calc(100% - 3 * var(--t-stripe-u)) calc(100% - 2 * var(--t-stripe-u)),
-    var(--t-stripe) calc(100% - 2 * var(--t-stripe-u)) calc(100% - 1 * var(--t-stripe-u)),
-    transparent calc(100% - 1 * var(--t-stripe-u)));
+    transparent 0 calc(1 * var(--t-stripe-u)),
+    var(--t-stripe) calc(1 * var(--t-stripe-u)) calc(2 * var(--t-stripe-u)),
+    transparent calc(2 * var(--t-stripe-u)) calc(3 * var(--t-stripe-u)),
+    var(--t-stripe) calc(3 * var(--t-stripe-u)) calc(4 * var(--t-stripe-u)),
+    transparent calc(4 * var(--t-stripe-u)) calc(5 * var(--t-stripe-u)),
+    var(--t-stripe) calc(5 * var(--t-stripe-u)) calc(6 * var(--t-stripe-u)),
+    transparent calc(6 * var(--t-stripe-u)));
 }
+
+/* A todo's weekdays, small under the rest of the card and close under a lone name */
+.t-todo-days { margin-top: 8px; font-size: 10px; color: var(--t-text-3); }
+:is(.hp-todo-head, .plan-todo-row > div:first-child) + .t-todo-days { margin-top: 2px; }
+
+/* A deck's cards due on one line: the total at the name's size, its label, then each kind after a deck blue rule */
+.t-due-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 26px; row-gap: 6px; min-width: 0; margin-top: 6px; }
+.t-due-grp { display: flex; align-items: center; column-gap: 14px; white-space: nowrap; }
+.t-due-head { display: flex; align-items: baseline; column-gap: 10px; }
+.t-due-total { font-family: var(--t-font-head); font-size: var(--t-item-name-size); font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: var(--t-blue); font-variant-numeric: tabular-nums; }
+.t-due-label { font-size: 15px; font-weight: 600; line-height: 1.1; color: var(--t-text-2); }
+.t-due-tally { display: flex; align-items: baseline; column-gap: 16px; padding-left: 14px; border-left: 2px solid color-mix(in srgb, var(--t-blue) 50%, transparent); font-size: 15px; line-height: 1.2; font-weight: 600; color: var(--t-text-2); font-variant-numeric: tabular-nums; }
+.t-due-tally-row { display: inline-flex; align-items: baseline; column-gap: 4px; }
+.t-due-tally b { font-family: var(--t-font-head); font-size: var(--t-item-name-size); font-weight: 800; line-height: 1; color: var(--t-text-3); }
+.t-due-tally i { font-size: 14px; font-style: normal; font-weight: 700; color: var(--t-text-3); }
+.t-due-tally .t-due-new { color: var(--t-new); }
+.t-due-tally .t-due-review { color: var(--t-review); }
+.t-due-tally .t-due-cram { color: var(--t-plum); }
+/* A finished card's numbers are all green, zeros included */
+:is(.hp-plan-card.is-done, .hp-deck-row--empty) .t-due-line :is(.t-due-total, .t-due-tally b) { color: var(--t-green); }
+/* A deck's Due Today label sits like a todo's second section: 3px under the name, 8px under categories */
+.t-due-caption { margin-top: 3px; }
+:is(.todo-section + .hp-deck-counts, .todo-section + .plan-srs-queue-line) .t-due-caption { margin-top: 0; }
+.t-due-caption + .t-due-line { margin-top: 0; }
+/* Home and Plans due lines shrink as a whole to stay on one line, scaled by --due-s (DueLine.jsx) */
+.t-due-fit { flex-wrap: nowrap; align-items: baseline; }
+.t-due-fit > .t-due-studied { flex-shrink: 0; line-height: 1; }
+.t-due-fit .t-due-grp { column-gap: calc(14px * var(--due-s, 1)); }
+.t-due-fit .t-due-head { column-gap: calc(10px * var(--due-s, 1)); }
+.t-due-fit :is(.t-due-total, .t-due-tally b) { font-size: calc(var(--t-item-name-size) * var(--due-s, 1)); }
+.t-due-fit :is(.t-due-label, .t-due-tally) { font-size: calc(15px * var(--due-s, 1)); }
+.t-due-fit .t-due-tally { column-gap: calc(16px * var(--due-s, 1)); padding-left: calc(14px * var(--due-s, 1)); }
+.t-due-fit .t-due-tally-row { column-gap: calc(4px * var(--due-s, 1)); }
+.t-due-fit .t-due-tally i { font-size: calc(14px * var(--due-s, 1)); }
+/* Today's studied counts written out, a phone footer's wording */
+.t-studied-line { font-size: 14px; font-weight: 600; color: var(--t-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.t-studied-line b { font-weight: 800; }
+.t-studied-line .t-due-new { color: var(--t-new); }
+.t-studied-line .t-due-review { color: var(--t-review); }
+.t-studied-lead { color: var(--t-text-3); margin-right: 0.3em; }
+.t-due-studied { margin-left: auto; }
 
 /* Hovering brings the bars up to the border color, and the open-editor version lives in
    Plans.css where it can outrank the resting color those rows set */
@@ -916,47 +1071,52 @@ textarea { overflow-y: scroll; }
    color with white numerals so the number carries the weight of a count */
 .hp-deck-new,
 .hp-deck-review,
-.hp-deck-cram,
-.plan-srs-count {
+.hp-deck-cram {
   color: var(--t-accent-fg);
   border-radius: var(--t-r-btn);
   padding: 2px 8px;
   text-align: center;
 }
-/* Tighter rows carry the same box a size down */
-.plan-srs-count { font-size: 11px; font-weight: 600; padding: 1px 6px; }
 
-.hp-deck-new,
-.plan-srs-count--new       { background: var(--t-new); }
-.hp-deck-review,
-.plan-srs-count--review    { background: var(--t-review); }
+.hp-deck-new       { background: var(--t-new); }
+.hp-deck-review    { background: var(--t-review); }
 .hp-deck-cram      { background: var(--t-plum); }
+/* Studied today as separate new, review and time bars */
+.t-studied { display: inline-flex; gap: 4px; color: var(--t-accent-fg); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
+.t-studied > span { padding: 2px 8px; border-radius: var(--t-r-btn); }
+.t-studied-new { background: var(--t-new); }
+.t-studied-review { background: var(--t-review); }
+.t-studied-time { background: var(--t-green); }
 
+/* Every pill on a card is one size on desktop, phones set their own */
+.t-cat-pill { font-size: 11px; padding: 0 7px; line-height: 20px; }
+html:not(.t-mobile) :is(.hp-plan-card, .hp-todo-row, .hp-deck-row, .plan-todo-row, .plan-srs-row, .plan-resource-row, .st-resource-card, .st-item-bar, .st-todo-tags, .st-todo-summary, .st-deck-meta)
+  :is(.pill, .hp-deck-new, .hp-deck-review, .hp-deck-cram, .t-studied > span, .t-summary-part, .st-resource-card-type, .nbtag-badge, .st-pill-tag, .st-meta-pill) {
+  height: 20px; box-sizing: border-box; padding: 0 7px; font-size: 11px; font-weight: 600; line-height: 20px;
+}
+/* A page tag inside a notebook pill stays within it */
+html:not(.t-mobile) .pill .nbtag-badge.nbtag-badge { height: 14px; padding: 0 4px; font-size: 9px; line-height: 14px; }
 
 /* Per-feature stripe colors, bars at rest and the deeper shade for border and hover */
-.landing-card--plan     { --t-stripe: var(--t-accent-stripe); --t-stripe-hi: var(--t-accent); }
+.landing-card--plan     { --t-stripe: var(--t-plan-stripe); --t-stripe-hi: var(--t-plan); }
 .landing-card--deck     { --t-stripe: var(--t-blue-stripe);   --t-stripe-hi: var(--t-blue-lt); }
 .landing-card--notebook { --t-stripe: var(--t-plum-stripe);   --t-stripe-hi: var(--t-plum-lt); }
 .landing-card-body { flex: 1; min-width: 0; }
 .landing-card-body > input { width: 100%; box-sizing: border-box; }
-.landing-card-name { display: block; font-family: var(--t-font-head); font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: var(--t-title); overflow-wrap: anywhere; }
-.landing-card-meta { font-size: 11px; color: var(--t-text-3); margin-top: 2px; }
+.landing-card-name { display: block; font-size: var(--t-item-name-size); font-family: var(--t-font-title); font-weight: 800; letter-spacing: -0.01em; color: var(--t-title); overflow-wrap: anywhere; }
+
 .landing-card-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 
 /* Stat readouts beneath the name, homepage-style number over label */
-.landing-card-stats { display: flex; align-items: flex-end; margin-top: 14px; }
+.landing-card-stats { display: flex; align-items: flex-end; margin-top: 14px; min-width: 0; }
 /* Fixed min-width so counts line up column-wise across cards */
 .landing-stat { --stat-c: var(--t-text-2); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; min-width: 64px; }
-.landing-stat b { font-family: var(--t-font-head); font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; color: var(--stat-c); font-variant-numeric: tabular-nums; }
+.landing-stat b { font-family: var(--t-font-head); font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; color: var(--stat-c); font-variant-numeric: tabular-nums; }
 .landing-stat > span { font-size: 16px; font-weight: 600; color: var(--t-text-2); }
 /* Text values like a plan name instead of a count */
-.landing-stat--text { min-width: 0; }
-.landing-stat--text b { font-size: 24px; line-height: 1; letter-spacing: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The plan name is a word, not a figure, so it rides smaller in the same tall line box as
-   the 24px counts and centers against them instead of hanging low on their bottom edge */
-.landing-stat--plan b { font-size: 22px; line-height: 24px; font-weight: 750; }
+
 .landing-stat-divider { width: 2px; height: 30px; background: var(--t-border); margin: 0 16px; flex-shrink: 0; align-self: center; }
-.landing-card--plan     .landing-stat-divider { background: var(--t-accent); }
+.landing-card--plan     .landing-stat-divider { background: var(--t-plan); }
 .landing-card--deck     .landing-stat-divider { background: var(--t-blue); }
 .landing-card--notebook .landing-stat-divider { background: var(--t-plum); }
 .landing-stat--todos     { --stat-c: var(--t-yellow); }
@@ -966,45 +1126,36 @@ textarea { overflow-y: scroll; }
 .landing-stat--page      { --stat-c: var(--t-plum); }
 .landing-stat--new       { --stat-c: var(--t-new); }
 .landing-stat--review    { --stat-c: var(--t-review); }
-.landing-stat--plan      { --stat-c: var(--t-accent); }
 
 /* Todo row subsections, labeled like todo stats entries */
 .todo-section { margin-top: 3px; }
 /* Categories sits tight under the todo name, the sections after it keep the wider gap */
 .todo-section ~ .todo-section { margin-top: 8px; }
-.todo-section-label { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: var(--t-label); margin-bottom: 5px; }
+.todo-section-label { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--t-label); margin-bottom: 5px; }
 .todo-section-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+/* The todo's categories row */
+.todo-section-row { display: flex; column-gap: 24px; margin-top: 3px; min-width: 0; }
+.todo-section-row > .todo-section { margin-top: 0; min-width: 0; }
+.todo-section-row > .todo-section:first-child { flex: 0 1 auto; }
+.todo-section-row ~ .todo-section { margin-top: 8px; }
+.todo-section-row .todo-section-pills { min-width: 0; }
 
 /* Plan builder, sections stacked cleanly on the page the way the homepage plan page does */
-.plan-builder-cols { display: flex; flex-direction: column; max-width: var(--t-bar-col); margin: 0 auto; }
+/* Block flow so the space between sections collapses with the content above it */
+.plan-builder-cols { max-width: var(--t-bar-col); margin: 0 auto; }
 .plan-section-panel { min-width: 0; }
-/* The Decks section keeps a rule between it and the rest, with even space either side of it */
-.plan-section-panel + .plan-section-panel { margin-top: var(--t-section-div); padding-top: var(--t-section-div); border-top: var(--t-bw) solid var(--t-border-2); }
+/* Each section after the first is set apart by space alone */
+.plan-section-panel + .plan-section-panel { margin-top: 16px; }
 .plan-col-label { font-family: var(--t-font-head); font-size: 24px; font-weight: 700; letter-spacing: 0.02em; color: var(--t-accent); margin-bottom: 4px; }
-.plan-col-label--resources { margin-top: 12px; }
 .plan-col-label--toggle { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 7px; }
 /* A collapsed section is just its word, so it drops the spacing meant to sit around content */
 .plan-col-label--toggle.collapsed { margin-bottom: 0; }
-.plan-col-label--todos.collapsed + .plan-col-label--resources { margin-top: 2px; }
 /* Detail page name row: the header bar keeps the family word in its family ink, and the item's
    own name rides just below it in the plain dark ink on a lighter tint of the same family band,
    the back button (and any cross-links) moving down onto this row so it reads as one titled zone */
 /* Sits just above the body (z 2) but below nothing that would clip an actions menu opening
    off it, and carries the header's drop shadow so the word bar above it can go shadowless */
-/* A fixed row height so the plan tier, which carries no action buttons, stands as tall as the
-   deck and notebook tiers that do */
-.detail-title-band { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 8px var(--t-page-pad); flex-shrink: 0; background: var(--band); position: relative; z-index: 2; box-shadow: var(--t-shadow-hdr); }
-.detail-title-band--plan     { --band: color-mix(in srgb, var(--t-accent) 42%, #fff);     --hdr-btn: var(--t-accent-h); }
-.detail-title-band--deck     { --band: color-mix(in srgb, var(--t-blue-bdr) 24%, #fff);   --hdr-btn: var(--t-blue-btn); }
-.detail-title-band--notebook { --band: color-mix(in srgb, var(--t-plum-bdr) 32%, #fff);   --hdr-btn: var(--t-plum); }
-/* The back button and any actions on the row wear the family colour, the plan pill keeps its caramel */
-.detail-title-band > button:not(.primary):not(.danger):not(.dk-cards-plan),
-.detail-title-band > div > button { background: var(--hdr-btn); border-color: var(--hdr-btn); color: var(--t-accent-fg); box-shadow: none; }
-.detail-title-band > button:not(.primary):not(.danger):not(.dk-cards-plan):hover,
-.detail-title-band > div > button:hover { background: var(--hdr-btn); border-color: var(--hdr-btn); color: var(--t-accent-fg); filter: brightness(0.92); }
-/* The Search toggle's caret rides the button's own light ink, not the dark caret used in panels */
-.detail-title-band > button .t-caret { color: inherit; }
-.detail-title { flex: 0 1 auto; min-width: 0; margin: 0; font-family: var(--t-font-head); font-size: 26px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; color: var(--t-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .plan-col-label--todos     { color: var(--t-yellow); }
 .plan-col-label--resources { color: var(--t-clay); }
 .plan-col-label--srs       { color: var(--t-blue); }
@@ -1035,7 +1186,8 @@ textarea { overflow-y: scroll; }
   background: color-mix(in srgb, var(--t-surface-3) 24%, var(--t-surface));
   border-radius: var(--t-r);
 }
-.nb-editor-scroll .ProseMirror img {
+.nb-editor-scroll .ProseMirror img,
+.nb-editor-scroll .ProseMirror video {
   display: block;
   max-width: 100%;
   max-height: 380px;
@@ -1045,6 +1197,7 @@ textarea { overflow-y: scroll; }
   border-radius: var(--t-r);
   margin: 10px auto;
 }
+.nb-editor-scroll .ProseMirror video.ProseMirror-selectednode { outline: 2px solid var(--t-border-3); }
 /* Fixed layout so text wraps at the cell width instead of widening the column */
 .nb-editor-scroll .ProseMirror table { border-collapse: collapse; table-layout: fixed; width: 100%; margin: 0.8em 0; }
 .nb-editor-scroll .ProseMirror th,
@@ -1064,21 +1217,19 @@ textarea { overflow-y: scroll; }
 .nb-view-content .ProseMirror { cursor: default; }
 .nb-view-content .ProseMirror a { cursor: pointer; }
 
-/* Resource card with name, type, url and notes, shared by Stats and the study page */
-.st-resource-cards { display: flex; flex-direction: column; gap: var(--t-list-gap); }
-.st-resource-card { --t-stripe: var(--t-clay-stripe); --t-stripe-hi: var(--t-clay-lt); padding: 7px var(--t-stripe-gutter) 7px 11px; }
-.st-resource-card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.st-resource-card-name { font-weight: 600; font-size: 17px; color: var(--t-title); }
-.st-resource-card-type { align-self: center; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; color: var(--t-accent-fg); background: var(--t-clay); border: none; border-radius: var(--t-r-tab); padding: 1px 7px; user-select: none; }
-/* Only the nudge off the baseline it shares with the name, the mark itself is t-open-arrow */
-.st-resource-card-url { margin-top: 3px; }
-.st-resource-card-notes { font-size: 12px; color: var(--t-text-2); margin-top: 4px; white-space: pre-wrap; line-height: 1.5; }
+.st-resource-card { --t-stripe: var(--t-clay-stripe); --t-stripe-hi: var(--t-clay-lt); padding: 7px 11px 7px var(--t-stripe-gutter); }
+.st-resource-card-name { font-weight: 600; font-size: 17px; color: var(--t-title); overflow-wrap: anywhere; }
+.st-resource-card-type { display: inline-block; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; color: var(--t-accent-fg); background: var(--t-clay); border: none; border-radius: var(--t-r-tab); padding: 1px 7px; user-select: none; vertical-align: 0.17em; }
+/* A space, so it takes no room when the tag starts a new line */
+.st-resource-card-gap { word-spacing: 4.5px; }
+.st-resource-card-notes { overflow-wrap: anywhere; font-size: 12px; color: var(--t-text-2); margin-top: 4px; white-space: pre-wrap; line-height: 1.5; }
 
 /* One striped bar per linked resource, deck or notebook, the family carried by the stripe
    so the name reads plainly, with the arrow held just inside the bars */
 /* A touch tighter than the standard list gap, the bars are shorter than a resource card */
 .st-item-bars { display: flex; flex-direction: column; gap: 8px; }
-.st-item-bar { display: flex; align-items: center; gap: 6px; padding: 9px var(--t-stripe-gutter) 9px 12px; }
+.st-item-bar { display: flex; align-items: center; gap: 6px; padding: 9px 12px 9px var(--t-stripe-gutter); }
+.st-item-bar-arrow { margin-left: 2px; }
 /* The name only takes the width it needs so the arrow rides right beside it, not out by the stripes */
 .st-item-bar-name { flex: 0 1 auto; min-width: 0; font-weight: 600; font-size: 18px; color: var(--t-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-item-bar--resource { --t-stripe: var(--t-clay-stripe); --t-stripe-hi: var(--t-clay-lt); }
@@ -1098,3 +1249,74 @@ textarea { overflow-y: scroll; }
 .pill .nbtag-badge { background: var(--t-plum-lt); }
 
 /* The page picker reuses the unit picker's chip and menu, so its classes live there */
+
+/* Card text centers even when imported HTML sets its own alignment */
+.card-field, .card-field * { text-align: center !important; }
+.card-field ul, .card-field ol { list-style-position: inside; padding-left: 0; }
+.card-field table, .card-field tbody, .card-field tr { display: block; }
+.card-field td, .card-field th { display: inline; padding: 0; }
+.card-field td + td, .card-field th + th { margin-left: 0.6em; }
+.card-field * { float: none !important; }
+.card-field :is(div, p, center, blockquote, pre, section, table, ul, ol, details) {
+  width: auto !important; min-width: 0 !important; max-width: 100% !important;
+  margin-left: auto !important; margin-right: auto !important;
+}
+
+/* A dropdown panel's note shares the button row, the buttons centered on its last line */
+.t-panel-foot { display: flex; align-items: flex-end; gap: 16px; }
+.t-panel-note { flex: 1 1 auto; min-width: 0; padding-bottom: 6px; font-size: 11px; line-height: 16px; font-style: italic; color: var(--t-text-3); }
+.t-panel-btns { flex: none; display: flex; gap: 8px; }
+/* The swap button between a merge panel's two pickers keeps its size and wears the Merge gold */
+.t-merge-swap { flex: none; }
+
+/* Resource search pills wear the resources family ink */
+.res-search .todo-filter-seg button.active,
+.res-search .todo-filter-seg button.active:hover { background: var(--t-clay); border-color: var(--t-clay); color: var(--t-accent-fg); }
+
+/* Tags and badges wear the same darker underside as the buttons */
+.pill, .t-summary-part, .hp-deck-new, .hp-deck-review, .hp-deck-cram,
+.t-studied > span, .nbtag-badge, .st-resource-card-type, .picker-pill, .unit-picker-tag,
+.dk-uploaded-badge, .st-badge, .st-meta-pill, .st-pill, .st-pill-tag, .st-count-part { box-shadow: var(--t-key-edge); }
+/* Pale and white buttons and chips take the lighter edge, the press still swapping it for the inset */
+/* Buttons and checkbox pills carry the edge's bottom pixel in their own border, so the border's
+   colour can never show as a strip beneath it, and a 1px inset makes up the rest */
+button, .picker-pill { --t-key-edge: inset 0 -1px 0 var(--t-key-bdr); }
+button:not(.togo-icon-btn):not(.togo-label):not(.audio-btn):not(.cat-swatch):not(.nb-color-swatch):not(.unit-picker-select):not(.st-dd-btn),
+.picker-pill { border-bottom-color: var(--t-key-bdr) !important; }
+/* Borderless buttons take the whole edge as an inset */
+.app-nav-tab.active, .app-nav-tab.help-spot, .hp-swap-btn, .hp-grade-btn, .hp-flip-btn { --t-key-edge: inset 0 -2px 0 var(--t-key-bdr); }
+/* White and pale controls take a lighter edge */
+button.togo-choice:not(.active), button.hp-corner-btn,
+.picker-pill:not([class*="active-"]) { --t-key-bdr: rgba(74,58,61,0.13); }
+button:active { --t-key-bdr: transparent; }
+/* Round buttons drop their border altogether, since a bottom border bends against the inset into a
+   lopsided crescent, and their fixed size means nothing moves */
+button:is(.app-nav-back, .t-summary-btn, .t-add-btn, .plan-section-add, .hp-extra-add, .hp-corner-btn) { border-width: 0; }
+button:is(.app-nav-back, .t-summary-btn, .t-add-btn, .plan-section-add, .hp-extra-add, .hp-corner-btn):not(:active) { --t-key-edge: inset 0 -2px 0 var(--t-key-bdr); }
+/* Outlined controls drop their outline and let the edge frame them */
+.picker-pill, button.hp-corner-btn, button.hp-corner-btn:hover, button.hp-corner-btn.open { border-color: transparent; }
+/* Dropdown selectors keep their original outline and stay flat */
+.unit-picker-select, .unit-picker-select:hover { box-shadow: none; }
+
+/* Every previous and next arrow is a round neutral button with the same edge as the rest, the
+   id lifting it over each arrow's own styling while :where keeps the size overrides below winning */
+#root button:where(.howto-arrow, .dk-anki-arrow, .app-timer-arrow, .t-arrow, .hp-similar-nav > button, .nb-page-nav > button) {
+  width: 22px; height: 22px; min-width: 0; padding: 0 0 2px; border: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: var(--t-btn); color: var(--t-btn-fg); font-size: 15px; font-weight: 700; line-height: 1;
+  --t-key-edge: inset 0 -2px 0 var(--t-key-bdr); box-shadow: var(--t-key-edge); filter: none; opacity: 1;
+}
+#root button:where(.howto-arrow, .dk-anki-arrow, .app-timer-arrow, .t-arrow, .hp-similar-nav > button, .nb-page-nav > button):hover { background: var(--t-btn-h); color: var(--t-btn-fg); }
+#root button:where(.howto-arrow, .dk-anki-arrow, .app-timer-arrow, .t-arrow, .hp-similar-nav > button, .nb-page-nav > button):where(:not(:disabled)):active { background: var(--t-btn-h); transform: translateY(1px); --t-key-edge: inset 0 1px 2px rgba(0,0,0,0.18); }
+#root button:where(.howto-arrow, .dk-anki-arrow, .app-timer-arrow, .t-arrow, .hp-similar-nav > button, .nb-page-nav > button):disabled { opacity: 0.45; cursor: default; background: var(--t-btn); }
+/* Arrows tucked inside a field or a small widget take a smaller circle */
+#root button:is(.dk-anki-arrow, .app-timer-arrow) { width: 18px; height: 18px; font-size: 13px; padding-bottom: 1px; }
+/* The Anki preview pager rides a line of small text, so its arrows shrink to match it */
+#root button.dk-anki-arrow { width: 14px; height: 14px; font-size: 11px; padding-bottom: 1px; }
+
+.t-retry { display: block; margin-top: 14px; }
+.t-stop { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; background: var(--t-bg); text-align: center; }
+.t-stop img { width: 96px; margin-bottom: 6px; }
+.t-stop-title { font-family: var(--t-font-head); font-size: 23px; font-weight: 700; color: var(--t-text); }
+.t-stop-text { max-width: 380px; font-size: 14px; line-height: 1.5; color: var(--t-text-2); text-wrap: balance; }
+.t-stop button { margin-top: 10px; }
