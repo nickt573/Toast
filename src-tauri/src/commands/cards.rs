@@ -211,6 +211,49 @@ pub fn is_card_leech(card_id: i64, state: tauri::State<AppState>) -> Result<bool
     read::is_card_leech(card_id, &conn).map_err(|e| e.to_string())
 }
 
+/// Returns the whole deck fresh from the DB, since refills can change cards beyond the picked ones
+#[tauri::command]
+pub fn bulk_card_action(ids: Vec<i64>, action: String, state: tauri::State<AppState>) -> Result<Vec<Card>, String> {
+    let conn = state.db();
+    let Some(&first) = ids.first() else { return Ok(Vec::new()) };
+    // Read before the action, since a delete removes the card the deck is found through
+    let deck_id: i64 = conn
+        .query_row("SELECT group_id FROM card WHERE id = ?1", [first], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    let mut files = Vec::new();
+    let mut run = || -> rusqlite::Result<()> {
+        match action.as_str() {
+            "delete" => delete::delete_cards(&ids, &conn).map(|f| files = f),
+            "due" => scheduling::mark_many_for_review(&ids, &conn),
+            "priority" => scheduling::prioritize_many(&ids, &conn),
+            "pause" | "unpause" => scheduling::set_many_paused(&ids, action == "pause", &conn),
+            "similar_on" | "similar_off" => {
+                let mut stamp = conn.prepare_cached("UPDATE card SET show_similar = ?1 WHERE id = ?2")?;
+                ids.iter()
+                    .try_for_each(|&id| stamp.execute(rusqlite::params![action == "similar_on", id]).map(|_| ()))
+            }
+            "reset" => {
+                let mut tier = conn.prepare_cached("SELECT tier FROM card WHERE id = ?1")?;
+                let all_review = ids.iter().try_fold(true, |ok, &id| {
+                    tier.query_row([id], |r| r.get::<_, i64>(0)).map(|tier| ok && tier > 0)
+                })?;
+                if !all_review {
+                    return Err(rusqlite::Error::InvalidParameterName("only review cards can be reset".into()));
+                }
+                scheduling::reset_many(&ids, &conn)
+            }
+            _ => Err(rusqlite::Error::InvalidParameterName(format!("unknown action {action}"))),
+        }
+    };
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    run().map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    for path in files {
+        crate::app_utils::card_media::delete_card_media_file(&state.app_dir, &path);
+    }
+    read::get_cards(deck_id, &conn).map_err(|e| e.to_string())
+}
+
 /// Soft-reset one card to a fresh tier 1, clearing its grade history and returning the DB-fresh
 /// card so the editor and table update in step
 #[tauri::command]

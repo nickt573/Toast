@@ -219,6 +219,7 @@ pub fn run() {
             commands::cards::is_card_leech,
             commands::cards::get_deck_leech_ids,
             commands::cards::reset_card,
+            commands::cards::bulk_card_action,
             commands::cards::get_card_last_seen_dates,
             commands::cards::get_card_review_stats,
             #[cfg(mobile)]
