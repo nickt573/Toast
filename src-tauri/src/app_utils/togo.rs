@@ -492,11 +492,15 @@ pub fn snapshot_db(conn: &Connection, instance_id: &str) -> Result<(tempfile::Te
     Ok((tmp, zip_path))
 }
 
-/// Parses a version string into a comparable major, minor and patch triple
-fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
-    let mut parts = v.trim().split('.').map(|p| p.parse::<u64>().ok());
-    let triple = (parts.next()??, parts.next()??, parts.next()??);
-    parts.next().is_none().then_some(triple)
+/// Parses a version string into comparable major, minor, patch and beta numbers, a full release after its betas
+fn parse_version(v: &str) -> Option<(u64, u64, u64, u64)> {
+    let (release, beta) = match v.trim().split_once("-beta.") {
+        Some((release, beta)) => (release, beta.parse().ok()?),
+        None => (v.trim(), u64::MAX),
+    };
+    let mut parts = release.split('.').map(|p| p.parse::<u64>().ok());
+    let version = (parts.next()??, parts.next()??, parts.next()??, beta);
+    parts.next().is_none().then_some(version)
 }
 
 /// Unpacks the database zip into the staging dir, which only ever holds the manifest and
@@ -1260,7 +1264,12 @@ mod tests {
     fn parses_versions_in_order() {
         assert!(parse_version("2.0.0") > parse_version("1.9.9"));
         assert!(parse_version("1.10.0") > parse_version("1.9.0"));
-        assert_eq!(parse_version("1.5.0"), Some((1, 5, 0)));
+        assert_eq!(parse_version("1.5.0"), Some((1, 5, 0, u64::MAX)));
+        assert!(parse_version("2.0.0-beta.1") > parse_version("1.8.0"));
+        assert!(parse_version("2.0.0-beta.10") > parse_version("2.0.0-beta.2"));
+        assert!(parse_version("2.0.0") > parse_version("2.0.0-beta.10"));
+        assert_eq!(parse_version("2.0.0-beta.x"), None);
+        assert!(parse_version(env!("CARGO_PKG_VERSION")).is_some());
         assert_eq!(parse_version("1.5"), None);
         assert_eq!(parse_version("1.5.0.1"), None);
         assert_eq!(parse_version("abc"), None);

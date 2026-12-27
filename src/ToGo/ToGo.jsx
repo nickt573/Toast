@@ -133,8 +133,10 @@ export function togoProgressNote(p) {
 
 // True when a is a later x.y.z than b
 function newerVersion(a, b) {
-  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  // A full release comes after its betas
+  const parts = v => { const [release, beta] = v.split("-beta."); return [...release.split(".").map(Number), beta === undefined ? Infinity : Number(beta)]; };
+  const pa = parts(a), pb = parts(b);
+  for (let i = 0; i < 4; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
   return false;
 }
 

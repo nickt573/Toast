@@ -188,7 +188,7 @@ async function handleCommit(request, env, signer, id) {
     }
     if (!Number.isInteger(total) || total < 0) return err(400, "Malformed total");
     if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return err(400, "Malformed date");
-    if (version !== undefined && !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version)) return err(400, "Malformed version");
+    if (version !== undefined && !/^\d{1,4}\.\d{1,4}\.\d{1,4}(-beta\.\d{1,4})?$/.test(version)) return err(400, "Malformed version");
 
     const stagingKey = stagingKeyOf(id, token);
     // A push that committed after this one began would have its media deleted by this list, so this one starts over.
