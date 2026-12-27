@@ -30,3 +30,21 @@ CLAUDE.md
 # Cloudflare Worker (Toast to Go)
 worker/.wrangler
 worker/node_modules
+
+# Notes, reports, mockups and review images, local only
+HANDOFF.md
+TODO.md
+take-or-leave-report.md
+take-or-leave-refs/
+mobile-review/
+todo-mockups/
+desktop-changes/
+
+# Look tool output, local only
+devtools/shots/
+
+# Sample data backups, they hold a copy of the dev database
+devtools/backups/
+
+# Look tool test runs, local only
+devtools/flows/
